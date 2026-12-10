@@ -367,3 +367,98 @@ export async function toggleBuyerSellerStatusApi(
     throw new Error(parseApiError(err));
   }
 }
+
+
+export interface PartyDiscountRow {
+  id: number;
+  product_id: number;
+  product_name: string;
+  product_price: number;
+  discount_percentage: number;
+  discount_amount: number;
+  status: 'Active' | 'Deactive' | string;
+}
+
+export interface PartyProductOption {
+  product_id: number;
+  product_name: string;
+  product_price: number;
+}
+
+export async function fetchPartyDiscountsApi(params: {
+  party_id: number;
+  page?: number;
+  limit?: number;
+  search?: string;
+}): Promise<{ rows: PartyDiscountRow[]; total: number }> {
+  try {
+    const res = await apiClient.post('/master/fetch_party_discount', {
+      party_id: params.party_id,
+      page: params.page ?? 1,
+      limit: params.limit ?? 50,
+      search: params.search ?? '',
+    });
+    const d = res.data?.data ?? {};
+    return {
+      rows: Array.isArray(d.party_discount_details) ? d.party_discount_details : [],
+      total: Number(d.total ?? 0),
+    };
+  } catch (err: any) {
+    const msg = String(err?.response?.data?.message || '').toLowerCase();
+    if (msg.includes('no data found') || err?.response?.data?.status === false) {
+      return { rows: [], total: 0 };
+    }
+    throw new Error(parseApiError(err));
+  }
+}
+
+export async function fetchPartyProductsApi(saleId: number): Promise<PartyProductOption[]> {
+  try {
+    const res = await apiClient.post('/master/fetch_party_product', {
+      sale_id: saleId,
+    });
+    const list = res.data?.data ?? [];
+    return Array.isArray(list) ? list : [];
+  } catch (err) {
+    throw new Error(parseApiError(err));
+  }
+}
+
+export async function addPartyDiscountApi(payload: {
+  party_id: number;
+  product_id: number;
+  discount: number;
+  discount_amt: number;
+}): Promise<string> {
+  try {
+    const res = await apiClient.post('/master/add_party_discount', payload);
+    return res.data?.message || 'Discount added successfully';
+  } catch (err) {
+    throw new Error(parseApiError(err));
+  }
+}
+
+export async function editPartyDiscountApi(payload: {
+  id: number;
+  discount: number;
+  discount_amt: number;
+}): Promise<string> {
+  try {
+    const res = await apiClient.post('/master/edit_party_discount', payload);
+    return res.data?.message || 'Discount updated successfully';
+  } catch (err) {
+    throw new Error(parseApiError(err));
+  }
+}
+
+export async function updatePartyDiscountStatusApi(payload: {
+  id: number;
+  status: 'Active' | 'Deactive';
+}): Promise<string> {
+  try {
+    const res = await apiClient.post('/master/update_party_discount_status', payload);
+    return res.data?.message || 'Status updated successfully';
+  } catch (err) {
+    throw new Error(parseApiError(err));
+  }
+}

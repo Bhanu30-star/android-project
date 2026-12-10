@@ -281,18 +281,28 @@ export const BuyerSellerScreen: React.FC<BuyerSellerScreenProps> = ({ onBack }) 
               <Feather name="edit-2" size={15} color="#0047AB" />
             </TouchableOpacity>
 
-            {/* Quick Action / Discount */}
+            {/* Product Discount (Buyers) */}
             <TouchableOpacity
               style={[styles.actionIconBtn, styles.actionIconBtnSuccess]}
               onPress={() => {
-                Alert.alert(
-                  'Quick Action',
-                  `Party: ${item.party_name}\nType: ${item.record_type}\nPhone: ${item.party_phone || 'N/A'}`
-                );
+                if (item.record_type === 'Seller') {
+                  Alert.alert(
+                    'Party Info',
+                    `Party: ${item.party_name}\nType: Seller\nPhone: ${item.party_phone || 'N/A'}`
+                  );
+                  return;
+                }
+                router.push({
+                  pathname: '/master/partyproductdiscount' as never,
+                  params: {
+                    party_id: String(item.party_id),
+                    party_name: item.party_name || '',
+                  },
+                } as never);
               }}
               activeOpacity={0.7}
             >
-              <Feather name="plus" size={16} color="#16A34A" />
+              <Feather name="percent" size={15} color="#16A34A" />
             </TouchableOpacity>
 
             {/* Delete */}
