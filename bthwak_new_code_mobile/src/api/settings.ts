@@ -355,3 +355,150 @@ export async function processRazorpayCallbackApi(payload: {
     };
   }
 }
+
+
+export async function fetchBankDetailsApi(): Promise<BankAccountItem[]> {
+  try {
+    const res = await apiClient.get('/profile/bank_details');
+    const raw = res.data?.data;
+    const list = Array.isArray(raw) ? raw : Array.isArray(raw?.bank_details) ? raw.bank_details : [];
+    return list.map((b: any) => ({
+      id: String(b.bankMasterId ?? b.bank_master_id ?? b.bank_id ?? b.id ?? ''),
+      bankName: String(b.bankName ?? b.bank_name ?? ''),
+      accountNumber: String(b.accountNo ?? b.account_no ?? ''),
+      ifscCode: String(b.ifscNo ?? b.ifsc_no ?? ''),
+      accountHolderName: String(b.accountName ?? b.account_name ?? ''),
+      branchName: String(b.branch ?? b.branch_name ?? ''),
+      isPrimary: (b.bankType ?? b.bank_type) === 'Primary',
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function addBankDetailsApi(payload: {
+  bank_name: string;
+  account_name: string;
+  account_no: string;
+  branch_name: string;
+  ifsc_no: string;
+  account_type?:
+    | 'Saving Account'
+    | 'Current Account'
+    | 'Foreign currency Account'
+    | 'Cash Credit Account'
+    | 'Loan Account'
+    | 'Overdraft Account';
+  opening_amount?: string;
+  bank_type?: 'Primary' | 'Secondary';
+}): Promise<string> {
+  try {
+    const res = await apiClient.post('/profile/add_bank_details', {
+      bank_name: payload.bank_name,
+      account_name: payload.account_name,
+      account_no: payload.account_no,
+      branch_name: payload.branch_name || 'Main Branch',
+      ifsc_no: payload.ifsc_no,
+      account_type: payload.account_type || 'Current Account',
+      opening_amount: payload.opening_amount || '0',
+      bank_type: payload.bank_type || 'Primary',
+    });
+    return res.data?.message || 'Bank account added successfully.';
+  } catch (err) {
+    throw new Error(parseApiError(err));
+  }
+}
+
+export async function deleteBankApi(bankId: number): Promise<string> {
+  try {
+    const res = await apiClient.post('/profile/delete_bank', { bank_id: bankId });
+    return res.data?.message || 'Bank account removed.';
+  } catch (err) {
+    throw new Error(parseApiError(err));
+  }
+}
+
+export async function fetchUpiDetailsApi(): Promise<UpiItem[]> {
+  try {
+    const res = await apiClient.get('/profile/upi_details');
+    const raw = res.data?.data;
+    const list = Array.isArray(raw) ? raw : Array.isArray(raw?.upi_details) ? raw.upi_details : [];
+    return list.map((u: any) => ({
+      id: String(u.bankMasterId ?? u.bank_master_id ?? u.bank_id ?? u.id ?? ''),
+      upiId: String(u.upiDetail ?? u.upi_id ?? ''),
+      receiverName: String(u.accountName ?? u.receiver_name ?? 'Primary UPI'),
+      isPrimary: (u.bankType ?? u.bank_type) === 'Primary',
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function addUpiDetailsApi(payload: {
+  upi_id: string;
+  bank_type?: 'Primary' | 'Secondary';
+}): Promise<string> {
+  try {
+    const res = await apiClient.post('/profile/add_upi_details', {
+      upi_id: payload.upi_id,
+      bank_type: payload.bank_type || 'Primary',
+    });
+    return res.data?.message || 'UPI address added successfully.';
+  } catch (err) {
+    throw new Error(parseApiError(err));
+  }
+}
+
+export async function deleteUpiApi(bankId: number): Promise<string> {
+  try {
+    const res = await apiClient.post('/profile/delete_upi', { bank_id: bankId });
+    return res.data?.message || 'UPI address removed.';
+  } catch (err) {
+    throw new Error(parseApiError(err));
+  }
+}
+
+export async function fetchCharteredDetailsApi(): Promise<CharteredAccountantItem[]> {
+  try {
+    const res = await apiClient.get('/profile/get_chartered_details');
+    const raw = res.data?.data;
+    if (!raw) return [];
+    const list = Array.isArray(raw) ? raw : [raw];
+    return list
+      .filter((c: any) => c && (c.name || c.email || c.phone))
+      .map((c: any, idx: number) => ({
+        id: String(c.id ?? idx + 1),
+        name: String(c.name ?? ''),
+        email: String(c.email ?? ''),
+        phone: String(c.phone ?? ''),
+        chartered_type: String(c.chartered_type ?? 'Certified Chartered Accountant'),
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export async function saveCharteredDetailsApi(payload: {
+  name: string;
+  email: string;
+  phone: string;
+}): Promise<string> {
+  try {
+    const res = await apiClient.post('/profile/save_chartered_details', payload);
+    return res.data?.message || 'Chartered Accountant saved successfully.';
+  } catch (err) {
+    throw new Error(parseApiError(err));
+  }
+}
+
+export async function updatePasswordApi(payload: {
+  password: string;
+  confirm_password: string;
+}): Promise<string> {
+  try {
+    const res = await apiClient.post('/profile/update_password', payload);
+    return res.data?.message || 'Password updated successfully.';
+  } catch (err) {
+    throw new Error(parseApiError(err));
+  }
+}

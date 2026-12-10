@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather, Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors, Typography, Shapes, Shadows } from '@/theme';
 import {
@@ -36,6 +37,7 @@ const ProfileFormInner: React.FC<ProfileFormInnerProps> = ({
   initialProfile,
   onGoBack,
 }) => {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const isOnline = useNetworkStatus();
   const updateProfileMutation = useUpdateProfileMutation();
@@ -449,7 +451,7 @@ const ProfileFormInner: React.FC<ProfileFormInnerProps> = ({
 
           <TouchableOpacity
             style={styles.menuRow}
-            onPress={() => Alert.alert('Settings', 'App configuration settings.')}
+            onPress={() => router.push('/dashboard?tab=settings' as never)}
             activeOpacity={0.7}
           >
             <View style={styles.menuIconChip}>
@@ -463,7 +465,12 @@ const ProfileFormInner: React.FC<ProfileFormInnerProps> = ({
 
           <TouchableOpacity
             style={styles.menuRow}
-            onPress={() => Alert.alert('System Updates', 'Your Mandio client is on version 1.0.0 (Latest).')}
+            onPress={() =>
+              Alert.alert(
+                'System Updates',
+                `BTHAWK Mobile is on version ${initialProfile.app_version || '1.0.0'} (Latest).`
+              )
+            }
             activeOpacity={0.7}
           >
             <View style={styles.menuIconChip}>
@@ -477,7 +484,12 @@ const ProfileFormInner: React.FC<ProfileFormInnerProps> = ({
 
           <TouchableOpacity
             style={styles.menuRow}
-            onPress={() => Alert.alert('Help & Support', 'Reach out to support@bthawk.com or WhatsApp +91 98765 43210.')}
+            onPress={() =>
+              Alert.alert(
+                'Help & Support',
+                'For assistance, contact BTHAWK Support at support@bthawk.com or check FAQs on the Dashboard.'
+              )
+            }
             activeOpacity={0.7}
           >
             <View style={styles.menuIconChip}>

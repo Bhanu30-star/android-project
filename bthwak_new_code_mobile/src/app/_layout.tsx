@@ -53,6 +53,7 @@ function RootStack() {
         <Stack.Screen name="loans-liabilities/status" />
         <Stack.Screen name="salesExecutiveDayEnd" />
         <Stack.Screen name="master/partyproductdiscount" />
+        <Stack.Screen name="businessdetail" />
       </Stack>
     </>
   );

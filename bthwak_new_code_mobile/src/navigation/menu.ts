@@ -24,12 +24,6 @@ export interface MenuSectionConfig {
 
 export const DRAWER_MENU_ITEMS: MenuItemConfig[] = [
   {
-    id: 'fse',
-    label: 'FSE Live & Stock',
-    icon: 'activity',
-    route: '/fse',
-  },
-  {
     id: 'business-detail',
     label: 'Business details',
     icon: 'briefcase',

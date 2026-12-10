@@ -6,9 +6,9 @@ import {
   Modal,
   TouchableOpacity,
   TextInput,
-  Alert,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { Theme } from '@/theme';
 
 interface PaymentReceiptSheetProps {
@@ -22,43 +22,20 @@ export const PaymentReceiptSheet: React.FC<PaymentReceiptSheetProps> = ({
   onClose,
   onSuccess,
 }) => {
+  const router = useRouter();
   const [customerName, setCustomerName] = useState('');
   const [amount, setAmount] = useState('');
   const [paymentMode, setPaymentMode] = useState<'Cash' | 'Online' | 'Cheque'>('Cash');
   const [remarks, setRemarks] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmitting = false;
 
   const handleSubmit = () => {
-    const numAmount = parseFloat(amount) || 0;
-    if (!customerName.trim()) {
-      Alert.alert('Required', 'Please enter customer / party name');
-      return;
-    }
-    if (numAmount <= 0) {
-      Alert.alert('Required', 'Please enter payment amount collected');
-      return;
-    }
-
-    setIsSubmitting(true);
-    setTimeout(() => {
-      setIsSubmitting(false);
-      Alert.alert(
-        'Payment Recorded',
-        `₹${numAmount.toLocaleString('en-IN')} received from ${customerName} via ${paymentMode}.`,
-        [
-          {
-            text: 'OK',
-            onPress: () => {
-              setCustomerName('');
-              setAmount('');
-              setRemarks('');
-              onClose();
-              onSuccess?.();
-            },
-          },
-        ]
-      );
-    }, 500);
+    setCustomerName('');
+    setAmount('');
+    setRemarks('');
+    onClose();
+    onSuccess?.();
+    router.push('/generate-receipt' as never);
   };
 
   return (

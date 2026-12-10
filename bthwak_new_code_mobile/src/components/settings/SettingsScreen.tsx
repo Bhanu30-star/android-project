@@ -36,6 +36,15 @@ import {
   fetchSubscriptionHistoryApi,
   createRenewPaymentApi,
   processRazorpayCallbackApi,
+  fetchBankDetailsApi,
+  addBankDetailsApi,
+  deleteBankApi,
+  fetchUpiDetailsApi,
+  addUpiDetailsApi,
+  deleteUpiApi,
+  fetchCharteredDetailsApi,
+  saveCharteredDetailsApi,
+  updatePasswordApi,
 } from '@/api/settings';
 import { updateProfileDetailsApi } from '@/api/profile';
 
@@ -234,6 +243,35 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     }
   }, [currentScreen]);
 
+  // Load Bank & UPI details when opening Account Settings
+  useEffect(() => {
+    if (currentScreen === 'account_info') {
+      let isMounted = true;
+      fetchBankDetailsApi().then((banks) => {
+        if (isMounted) setBankAccounts(banks);
+      });
+      fetchUpiDetailsApi().then((upis) => {
+        if (isMounted) setUpiItems(upis);
+      });
+      return () => {
+        isMounted = false;
+      };
+    }
+  }, [currentScreen]);
+
+  // Load Chartered Accountant details when opening Finance Info
+  useEffect(() => {
+    if (currentScreen === 'finance_info') {
+      let isMounted = true;
+      fetchCharteredDetailsApi().then((list) => {
+        if (isMounted) setCaList(list);
+      });
+      return () => {
+        isMounted = false;
+      };
+    }
+  }, [currentScreen]);
+
   // Load Renewal details and Subscription History when opening Renewal or Subscription
   useEffect(() => {
     if (currentScreen === 'renewal' || currentScreen === 'subscription') {
@@ -261,6 +299,35 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           if (isMounted) setIsLoadingSubHistory(false);
         });
 
+      return () => {
+        isMounted = false;
+      };
+    }
+  }, [currentScreen]);
+
+  // Load Bank & UPI details when opening Account Settings
+  useEffect(() => {
+    if (currentScreen === 'account_info') {
+      let isMounted = true;
+      fetchBankDetailsApi().then((banks) => {
+        if (isMounted) setBankAccounts(banks);
+      });
+      fetchUpiDetailsApi().then((upis) => {
+        if (isMounted) setUpiItems(upis);
+      });
+      return () => {
+        isMounted = false;
+      };
+    }
+  }, [currentScreen]);
+
+  // Load Chartered Accountant details when opening Finance Info
+  useEffect(() => {
+    if (currentScreen === 'finance_info') {
+      let isMounted = true;
+      fetchCharteredDetailsApi().then((list) => {
+        if (isMounted) setCaList(list);
+      });
       return () => {
         isMounted = false;
       };
@@ -449,25 +516,30 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   };
 
   // Add Bank handler
-  const handleAddBank = () => {
+  const handleAddBank = async () => {
     if (!newBankName.trim() || !newAccountNo.trim() || !newIfsc.trim()) {
       Alert.alert('Validation Error', 'Please fill in all bank account details.');
       return;
     }
-    const newBank: BankAccountItem = {
-      id: `bank-${Date.now()}`,
-      bankName: newBankName.trim(),
-      accountNumber: newAccountNo.trim(),
-      ifscCode: newIfsc.trim().toUpperCase(),
-      accountHolderName: firmName,
-      isPrimary: bankAccounts.length === 0,
-    };
-    setBankAccounts((prev) => [...prev, newBank]);
-    setNewBankName('');
-    setNewAccountNo('');
-    setNewIfsc('');
-    setShowAddBankModal(false);
-    Alert.alert('Bank Added', 'Bank account attached successfully.');
+    try {
+      const msg = await addBankDetailsApi({
+        bank_name: newBankName.trim(),
+        account_name: firmName || newBankName.trim(),
+        account_no: newAccountNo.trim(),
+        branch_name: 'Main Branch',
+        ifsc_no: newIfsc.trim().toUpperCase(),
+        bank_type: bankAccounts.length === 0 ? 'Primary' : 'Secondary',
+      });
+      const fresh = await fetchBankDetailsApi();
+      setBankAccounts(fresh);
+      setNewBankName('');
+      setNewAccountNo('');
+      setNewIfsc('');
+      setShowAddBankModal(false);
+      Alert.alert('Bank Added', msg);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Failed to add bank account.');
+    }
   };
 
   // Delete Bank handler
@@ -477,31 +549,42 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       {
         text: 'Delete',
         style: 'destructive',
-        onPress: () => {
-          setBankAccounts((prev) => prev.filter((b) => b.id !== id));
-          Alert.alert('Removed', 'Bank account has been removed.');
+        onPress: async () => {
+          try {
+            const numericId = Number(id);
+            if (Number.isInteger(numericId) && numericId > 0) {
+              await deleteBankApi(numericId);
+            }
+            setBankAccounts((prev) => prev.filter((b) => b.id !== id));
+            Alert.alert('Removed', 'Bank account has been removed.');
+          } catch (err: any) {
+            Alert.alert('Error', err?.message || 'Failed to remove bank account.');
+          }
         },
       },
     ]);
   };
 
   // Add UPI handler
-  const handleAddUpi = () => {
+  const handleAddUpi = async () => {
     if (!newUpiId.trim()) {
       Alert.alert('Validation Error', 'Please enter your UPI ID.');
       return;
     }
-    const newUpi: UpiItem = {
-      id: `upi-${Date.now()}`,
-      upiId: newUpiId.trim(),
-      receiverName: newUpiReceiver.trim() || firmName,
-      isPrimary: upiItems.length === 0,
-    };
-    setUpiItems((prev) => [...prev, newUpi]);
-    setNewUpiId('');
-    setNewUpiReceiver('');
-    setShowAddUpiModal(false);
-    Alert.alert('UPI Added', 'UPI address attached successfully.');
+    try {
+      const msg = await addUpiDetailsApi({
+        upi_id: newUpiId.trim(),
+        bank_type: upiItems.length === 0 ? 'Primary' : 'Secondary',
+      });
+      const fresh = await fetchUpiDetailsApi();
+      setUpiItems(fresh);
+      setNewUpiId('');
+      setNewUpiReceiver('');
+      setShowAddUpiModal(false);
+      Alert.alert('UPI Added', msg);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Failed to add UPI address.');
+    }
   };
 
   // Delete UPI handler
@@ -511,34 +594,45 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       {
         text: 'Delete',
         style: 'destructive',
-        onPress: () => {
-          setUpiItems((prev) => prev.filter((u) => u.id !== id));
-          Alert.alert('Removed', 'UPI address has been removed.');
+        onPress: async () => {
+          try {
+            const numericId = Number(id);
+            if (Number.isInteger(numericId) && numericId > 0) {
+              await deleteUpiApi(numericId);
+            }
+            setUpiItems((prev) => prev.filter((u) => u.id !== id));
+            Alert.alert('Removed', 'UPI address has been removed.');
+          } catch (err: any) {
+            Alert.alert('Error', err?.message || 'Failed to remove UPI address.');
+          }
         },
       },
     ]);
   };
 
   // Add CA handler
-  const handleAddCa = () => {
+  const handleAddCa = async () => {
     if (!newCaName.trim() || !newCaPhone.trim()) {
       Alert.alert('Validation Error', 'Please provide Chartered Accountant Name and Phone Number.');
       return;
     }
-    const newCa: CharteredAccountantItem = {
-      id: `ca-${Date.now()}`,
-      name: newCaName.trim(),
-      email: newCaEmail.trim() || 'ca.advisor@taxpractice.in',
-      phone: newCaPhone.trim(),
-      chartered_type: newCaType || 'Certified Chartered Accountant',
-    };
-    setCaList((prev) => [...prev, newCa]);
-    setNewCaName('');
-    setNewCaEmail('');
-    setNewCaPhone('');
-    setNewCaType('Certified Chartered Accountant');
-    setShowAddCaModal(false);
-    Alert.alert('Advisor Linked', 'Chartered Accountant attached to your financial records.');
+    try {
+      const msg = await saveCharteredDetailsApi({
+        name: newCaName.trim(),
+        email: newCaEmail.trim() || 'ca.advisor@taxpractice.in',
+        phone: newCaPhone.trim(),
+      });
+      const fresh = await fetchCharteredDetailsApi();
+      setCaList(fresh);
+      setNewCaName('');
+      setNewCaEmail('');
+      setNewCaPhone('');
+      setNewCaType('Certified Chartered Accountant');
+      setShowAddCaModal(false);
+      Alert.alert('Advisor Linked', msg);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Failed to save Chartered Accountant.');
+    }
   };
 
   // Delete CA handler
@@ -561,7 +655,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   };
 
   // Password change handler
-  const handleChangePassword = () => {
+  const handleChangePassword = async () => {
     if (!oldPassword || !newPassword || !confirmPassword) {
       Alert.alert('Missing Fields', 'Please complete all password fields.');
       return;
@@ -570,15 +664,23 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       Alert.alert('Password Mismatch', 'New password and confirm password do not match.');
       return;
     }
-    if (newPassword.length < 6) {
-      Alert.alert('Weak Password', 'Password must be at least 6 characters.');
+    if (newPassword.length < 5 || !/\d/.test(newPassword)) {
+      Alert.alert('Weak Password', 'Password must be at least 5 characters and contain at least one number.');
       return;
     }
-    Alert.alert('Password Changed', 'Your security password has been updated.');
-    setOldPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
-    setShowPasswordModal(false);
+    try {
+      const msg = await updatePasswordApi({
+        password: newPassword,
+        confirm_password: confirmPassword,
+      });
+      Alert.alert('Password Changed', msg);
+      setOldPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setShowPasswordModal(false);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Failed to update password.');
+    }
   };
 
   // Top bar header for sub-screens

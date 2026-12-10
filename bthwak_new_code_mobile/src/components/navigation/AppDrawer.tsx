@@ -135,7 +135,7 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
     }
 
     if (route === '/businessdetail') {
-      router.push('/profile');
+      router.push('/businessdetail' as any);
     } else if (route === '/loans-liabilities') {
       router.push('/loans-liabilities' as any);
     } else if (route === '/generate-invoice') {
