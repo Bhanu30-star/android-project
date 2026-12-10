@@ -8,6 +8,7 @@ export interface DashboardTopBarProps {
   onPressHamburger: () => void;
   onPressSettings: () => void;
   onPressQr?: () => void;
+  onPressLoans?: () => void;
 }
 
 export interface DashboardFilterHeaderProps {
@@ -37,6 +38,7 @@ export const DashboardTopBar: React.FC<DashboardTopBarProps> = ({
   onPressHamburger,
   onPressSettings,
   onPressQr,
+  onPressLoans,
 }) => {
   return (
     <View style={styles.topBarPinned}>
@@ -56,8 +58,19 @@ export const DashboardTopBar: React.FC<DashboardTopBarProps> = ({
         <BthawkLogo size={34} showText={true} textSize={18} textColor="#0E204E" />
       </View>
 
-      {/* Right: QR Scanner + Settings Buttons */}
+      {/* Right: Loans + QR Scanner + Settings Buttons */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        {onPressLoans && (
+          <TouchableOpacity
+            onPress={onPressLoans}
+            style={[styles.iconButton, { borderColor: '#BBF7D0', backgroundColor: '#F0FDF4' }]}
+            activeOpacity={0.7}
+            accessibilityLabel="Loans and Liabilities"
+            accessibilityRole="button"
+          >
+            <Ionicons name="cash-outline" size={19} color="#16A34A" />
+          </TouchableOpacity>
+        )}
         {onPressQr && (
           <TouchableOpacity
             onPress={onPressQr}

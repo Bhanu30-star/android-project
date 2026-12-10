@@ -309,6 +309,7 @@ export default function DashboardScreen() {
               onPressHamburger={() => setShowDrawer(true)}
               onPressSettings={() => setActiveTab('settings')}
               onPressQr={() => setShowQrScanner(true)}
+              onPressLoans={() => router.push('/loans-liabilities' as never)}
             />
 
             {/* SCROLLABLE HOME CONTENT */}
@@ -540,7 +541,7 @@ export default function DashboardScreen() {
                 {/* 3. DSR Approval */}
                 <TouchableOpacity
                   style={styles.insightCard}
-                  onPress={() => setActiveTab('reports')}
+                  onPress={() => router.push('/salesExecutiveDayEnd' as never)}
                   activeOpacity={0.8}
                 >
                   <View style={styles.insightTopRow}>
@@ -608,7 +609,7 @@ export default function DashboardScreen() {
                 {/* 7. Submitted DSR */}
                 <TouchableOpacity
                   style={styles.insightCard}
-                  onPress={() => setActiveTab('reports')}
+                  onPress={() => router.push('/salesExecutiveDayEnd' as never)}
                   activeOpacity={0.8}
                 >
                   <View style={styles.insightTopRow}>

@@ -49,6 +49,9 @@ function RootStack() {
         <Stack.Screen name="(auth)/register" />
         <Stack.Screen name="dashboard" />
         <Stack.Screen name="fse" />
+        <Stack.Screen name="loans-liabilities/index" />
+        <Stack.Screen name="loans-liabilities/status" />
+        <Stack.Screen name="salesExecutiveDayEnd" />
       </Stack>
     </>
   );

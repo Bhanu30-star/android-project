@@ -136,6 +136,8 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
 
     if (route === '/businessdetail') {
       router.push('/profile');
+    } else if (route === '/loans-liabilities') {
+      router.push('/loans-liabilities' as any);
     } else if (route === '/generate-invoice') {
       router.push('/generate-invoice');
     } else if (
@@ -238,6 +240,8 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
       router.push('/payout_invoice' as any);
     } else if (route === '/collection_dsr') {
       router.push('/collection_dsr' as any);
+    } else if (route === '/salesExecutiveDayEnd') {
+      router.push('/salesExecutiveDayEnd' as any);
     } else if (route === '/stockdsr') {
       router.push('/stockdsr' as any);
     } else if (route === '/purchase/purchasereturn') {

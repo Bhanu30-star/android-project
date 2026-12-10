@@ -36,6 +36,12 @@ export const DRAWER_MENU_ITEMS: MenuItemConfig[] = [
     route: '/businessdetail',
   },
   {
+    id: 'loans-liabilities',
+    label: 'Loans & Liabilities',
+    icon: 'credit-card',
+    route: '/loans-liabilities',
+  },
+  {
     id: 'master',
     label: 'Master',
     icon: 'triangle',
@@ -114,6 +120,7 @@ export const DRAWER_MENU_ITEMS: MenuItemConfig[] = [
     label: 'DSR',
     icon: 'bar-chart-2',
     children: [
+      { id: 'fse-day-end', label: 'FSE Day End Approval', route: '/salesExecutiveDayEnd' },
       { id: 'collection-dsr', label: 'Collection DSR', route: '/collection_dsr' },
       { id: 'stock-dsr', label: 'Stock DSR', route: '/stockdsr' },
       { id: 'reports', label: 'Reports', route: '/reports' },

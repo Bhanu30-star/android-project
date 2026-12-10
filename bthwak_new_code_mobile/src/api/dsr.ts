@@ -100,3 +100,79 @@ export async function dayEndDsrApi(date: string): Promise<string> {
     throw parseApiError(err);
   }
 }
+
+
+export interface DsrDayEndRow {
+  dsr_id: number | null;
+  user_id: number;
+  user_name: string;
+  user_phone: string;
+  date?: string;
+  time?: string;
+  date_time?: string;
+  total_amount: number;
+  cash_detail: number | null;
+  cheque_detail: number | null;
+  online_amt: number | null;
+  dsr_status?: string;
+  status_text?: string;
+  canApprove?: boolean;
+  canReject?: boolean;
+  canDelete?: boolean;
+}
+
+export async function getSalesExecutivePendingDayEndApi(searchDate: string): Promise<DsrDayEndRow[]> {
+  try {
+    const res = await apiClient.post('/dashboard/salesExecutivePendingDayEnd', {
+      search_date: searchDate,
+    });
+    const list = res.data?.data?.data ?? res.data?.data ?? [];
+    return Array.isArray(list) ? list : [];
+  } catch (err) {
+    throw new Error(parseApiError(err));
+  }
+}
+
+export async function getSalesExecutiveApprovedDayEndApi(searchDate: string): Promise<DsrDayEndRow[]> {
+  try {
+    const res = await apiClient.post('/dashboard/salesExecutiveApprovedDayEnd', {
+      search_date: searchDate,
+    });
+    const list = res.data?.data?.data ?? res.data?.data ?? [];
+    return Array.isArray(list) ? list : [];
+  } catch (err) {
+    throw new Error(parseApiError(err));
+  }
+}
+
+export async function singleDsrApproveApi(dsrId: number, userId: number): Promise<void> {
+  try {
+    await apiClient.get(`/dashboard/singleDsrApprove?dsr_id=${dsrId}&user_id=${userId}`);
+  } catch (err) {
+    throw new Error(parseApiError(err));
+  }
+}
+
+export async function singleDsrRejectApi(dsrId: number, userId: number): Promise<void> {
+  try {
+    await apiClient.get(`/dashboard/singleDsrReject?dsr_id=${dsrId}&user_id=${userId}`);
+  } catch (err) {
+    throw new Error(parseApiError(err));
+  }
+}
+
+export async function bulkDsrApproveApi(dsrList: { dsr_id: number; user_id: number }[]): Promise<void> {
+  try {
+    await apiClient.post('/dashboard/bulkDsrApprove', { dsr_list: dsrList });
+  } catch (err) {
+    throw new Error(parseApiError(err));
+  }
+}
+
+export async function bulkDsrRejectApi(dsrList: { dsr_id: number; user_id: number }[]): Promise<void> {
+  try {
+    await apiClient.post('/dashboard/bulkDsrReject', { dsr_list: dsrList });
+  } catch (err) {
+    throw new Error(parseApiError(err));
+  }
+}
