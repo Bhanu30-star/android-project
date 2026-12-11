@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { parseApiError } from '@/api/client';
 import {
   invoiceService,
   ApiProductItem,
@@ -384,13 +385,15 @@ export const AddItemsSheet: React.FC<AddItemsSheetProps> = ({
   const addToCartMutation = useMutation({
     mutationFn: (payload: AddToCartItemPayload[]) =>
       invoiceService.addProductsToCart(payload, searchSource),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['invoice-cart'] });
+    onSuccess: async () => {
+      setSelectedProductIds([]);
+      await queryClient.invalidateQueries({ queryKey: ['invoice-cart'] });
       queryClient.invalidateQueries({ queryKey: ['invoice-product-catalog'] });
-            onClose();
+      onCartUpdated();
+      onClose();
     },
     onError: (err: any) => {
-      Alert.alert('Error', err?.response?.data?.message || 'Failed to add items to cart');
+      Alert.alert('Add to Cart Failed', parseApiError(err) || 'Failed to add items to cart');
     },
   });
 
@@ -447,6 +450,9 @@ export const AddItemsSheet: React.FC<AddItemsSheetProps> = ({
   };
 
   const handleSubmitSelected = () => {
+    if (addToCartMutation.isPending) {
+      return;
+    }
     if (selectedProductIds.length === 0) {
       Alert.alert('Selection', 'Please select at least one item');
       return;

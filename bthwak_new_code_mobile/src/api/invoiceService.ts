@@ -396,7 +396,14 @@ export const invoiceService = {
       searchSource,
       product_list: productList,
     });
-    return res.data;
+    const body = res.data;
+    if (body && (body.status === 0 || body.status === false || body.status >= 400)) {
+      const msg = Array.isArray(body.message)
+        ? body.message.join(', ')
+        : body.message || 'Failed to add items to cart';
+      throw new Error(msg);
+    }
+    return body;
   },
 
   /**
@@ -502,6 +509,13 @@ export const invoiceService = {
       ...payload,
       reverse_charge: 'No', // Always ensure reverse_charge is 'No'
     });
-    return res.data;
+    const body = res.data;
+    if (body && (body.status === 0 || body.status === false || body.status >= 400)) {
+      const msg = Array.isArray(body.message)
+        ? body.message.join(', ')
+        : body.message || 'Failed to generate invoice';
+      throw new Error(msg);
+    }
+    return body;
   },
 };

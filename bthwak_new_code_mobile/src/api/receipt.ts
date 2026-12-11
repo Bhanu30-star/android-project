@@ -559,7 +559,7 @@ export async function fetchCashReceiptDetailApi(
         address: 'Wholesale Commercial Center, Ring Road',
         phone: '+91 98765 00000',
         mobile: '+91 98765 00000',
-        email: 'billing@bthawk.in',
+        email: 'billing@mandio.in',
         pan: 'ABCDE1234F',
         stateCode: '07-DELHI',
       },

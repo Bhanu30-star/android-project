@@ -46,7 +46,7 @@ const THINGS_TO_BE_AWARE = [
   'Pledged funds stay locked until repayment',
 ];
 
-const WHY_TRUST_BTHAWK = [
+const WHY_TRUST_MANDIO = [
   'Only regulated lending partners',
   'We never hold custody of your investments',
   'Access only with your consent, fully encrypted',
@@ -507,8 +507,8 @@ export default function LoansAndLiabilitiesScreen() {
             </Text>
           </View>
 
-          {/* What does BTHAWK provide? */}
-          <Text style={styles.sectionHeading}>What does BTHAWK provide?</Text>
+          {/* What does Mandio provide? */}
+          <Text style={styles.sectionHeading}>What does Mandio provide?</Text>
 
           {/* Key benefits */}
           <View style={styles.card}>
@@ -559,20 +559,20 @@ export default function LoansAndLiabilitiesScreen() {
             ))}
           </View>
 
-          {/* Why trust BTHAWK? */}
+          {/* Why trust Mandio? */}
           <View style={styles.card}>
             <View style={styles.featureHeader}>
               <View style={[styles.featureBadge, { backgroundColor: '#E0E7FF' }]}>
                 <Ionicons name="shield-checkmark-outline" size={14} color="#0047AB" />
               </View>
-              <Text style={styles.featureTitle}>Why trust BTHAWK?</Text>
+              <Text style={styles.featureTitle}>Why trust Mandio?</Text>
             </View>
-            {WHY_TRUST_BTHAWK.map((item, idx) => (
+            {WHY_TRUST_MANDIO.map((item, idx) => (
               <View
                 key={item}
                 style={[
                   styles.featureRow,
-                  idx === WHY_TRUST_BTHAWK.length - 1 && styles.featureRowLast,
+                  idx === WHY_TRUST_MANDIO.length - 1 && styles.featureRowLast,
                 ]}
               >
                 <View style={styles.trustDot} />

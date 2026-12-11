@@ -9,12 +9,13 @@ import {
   ActivityIndicator,
   Alert,
   RefreshControl,
-  Share,
   Modal,
 } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import { parseApiError } from '@/api/client';
+import { downloadAuthenticatedPdf, previewDownloadedPdf } from '@/utils/pdfHelper';
 import { formatReadable, formatYmd } from '@/utils/dateUtils';
 import { PartySearchSheet } from '@/components/invoice/PartySearchSheet';
 import { CalendarPickerModal } from '@/components/common/CalendarPickerModal';
@@ -128,20 +129,22 @@ export const CreditNoteDetailScreen: React.FC<CreditNoteDetailScreenProps> = ({ 
     );
   };
 
-  // Handle Share / Generate PDF
+  // Handle Generate / View PDF
   const handleGeneratePdf = async (it: CreditNoteDetailItem) => {
     setMenuTargetItem(null);
     try {
-      const billAmt = parseFloat(String(it.final_bill_amt || 0)).toFixed(2);
-      const pendingAmt = parseFloat(String(it.pending_amount || 0)).toFixed(2);
-      const text = `Credit Note: ${it.bill_no}\nParty: ${it.party_name}\nType: ${it.type}\nDate: ${it.bill_date}\nBill Amount: ₹${billAmt}\nPending Amount: ₹${pendingAmt}\nStatus: ${it.status}`;
-
-      await Share.share({
-        title: `Credit Note ${it.bill_no}`,
-        message: text,
-      });
-    } catch {
-      // User cancelled
+      const downloaded = await downloadAuthenticatedPdf(
+        '/master/generate_credit_note_pdf',
+        {
+          unique_bill: it.unique_bill || '',
+          bill_no: it.bill_no || '',
+          party_id: it.party_id || '',
+        },
+        `credit_note_${it.bill_no || it.unique_bill}.pdf`
+      );
+      await previewDownloadedPdf(downloaded, `Credit Note ${it.bill_no}`);
+    } catch (err: any) {
+      Alert.alert('PDF Error', parseApiError(err) || 'Failed to generate Credit Note PDF.');
     }
   };
 

@@ -42,6 +42,12 @@ export default function PartyProductDiscountScreen() {
   const [submitting, setSubmitting] = useState(false);
 
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 350);
+    return () => clearTimeout(t);
+  }, [search]);
   const [productPickerOpen, setProductPickerOpen] = useState(false);
   const [productSearch, setProductSearch] = useState('');
 
@@ -87,14 +93,23 @@ export default function PartyProductDiscountScreen() {
   useEffect(() => {
     if (!partyId) return;
     let active = true;
-    Promise.all([
-      fetchPartyDiscountsApi({ party_id: partyId, search }),
-      fetchPartyProductsApi(partyId),
-    ])
-      .then(([discRes, prodRes]) => {
+    fetchPartyProductsApi(partyId)
+      .then((prodRes) => {
+        if (active) setProducts(prodRes);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [partyId]);
+
+  useEffect(() => {
+    if (!partyId) return;
+    let active = true;
+    fetchPartyDiscountsApi({ party_id: partyId, search: debouncedSearch })
+      .then((discRes) => {
         if (!active) return;
         setDiscounts(discRes.rows);
-        setProducts(prodRes);
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -110,7 +125,7 @@ export default function PartyProductDiscountScreen() {
     return () => {
       active = false;
     };
-  }, [partyId, search]);
+  }, [partyId, debouncedSearch]);
 
   const selectedProduct = useMemo(() => {
     if (editId && editProduct) {

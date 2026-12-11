@@ -26,6 +26,7 @@ import {
   PatternKey,
 } from '@/api/reports';
 import { formatIndianCurrency, formatIndianNumber } from '@/utils/formatters';
+import { exportCsvFile } from '@/utils/pdfHelper';
 import {
   DateRangePickerModal,
   DatePresetKey,
@@ -132,10 +133,8 @@ export const SalesRegisterScreen: React.FC = () => {
         ].join(',')
       );
       const totalRow = `TOTAL,,,,"${summary.total_bills} bills",,${summary.total_quentity},,${Number(summary.total_discount || 0).toFixed(2)},,${Number(summary.total_net_amount || 0).toFixed(2)},`;
-      await Share.share({
-        message: [header, ...rowsCsv, totalRow].join('\n'),
-        title: `${patName.replace(/\s+/g, '_')}_Register.csv`,
-      });
+      const fileName = `${patName.replace(/\s+/g, '_')}_Register_${fromDate}_${toDate}.csv`;
+      await exportCsvFile([header, ...rowsCsv, totalRow].join('\n'), fileName, fileName);
     } catch {
       Alert.alert('Export Error', 'Unable to export Sales Register CSV.');
     }

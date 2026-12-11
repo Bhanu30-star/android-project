@@ -845,38 +845,110 @@ export interface DynamicReportRow {
   details: Record<string, string>;
 }
 
+export interface ReportFilterOption {
+  id: string | number;
+  name: string;
+}
+
+export async function fetchReportPartiesApi(): Promise<ReportFilterOption[]> {
+  try {
+    const res = await apiClient.get<any>('/retailer/getPartyNameList');
+    const raw = res.data?.data?.parties || res.data?.data || res.data?.parties || [];
+    return (Array.isArray(raw) ? raw : []).map((p: any) => ({
+      id: p.partyId ?? p.party_id ?? p.id ?? '',
+      name: p.partyName ?? p.party_name ?? p.name ?? 'Party',
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchFinancialYearsApi(): Promise<ReportFilterOption[]> {
+  try {
+    const res = await apiClient.get<any>('/financials/getFinancialList');
+    const raw = res.data?.data || res.data || [];
+    return (Array.isArray(raw) ? raw : []).map((f: any) => ({
+      id: f.financial_year ?? f.id ?? f.year ?? String(f),
+      name: f.financial_year ?? f.year ?? f.name ?? String(f),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchBankListApi(): Promise<ReportFilterOption[]> {
+  try {
+    const res = await apiClient.get<any>('/cash/getBankList');
+    const raw = res.data?.data || res.data || [];
+    return (Array.isArray(raw) ? raw : []).map((b: any) => ({
+      id: b.bankMasterId ?? b.bank_id ?? b.id ?? '',
+      name: b.bankName ?? b.bank_name ?? 'Bank',
+    }));
+  } catch {
+    return [];
+  }
+}
+
 export async function fetchDynamicReportApi(
   reportId: string,
-  params: { from_date: string; to_date: string; search?: string }
+  params: {
+    from_date: string;
+    to_date: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+    party_id?: string | number;
+    fy?: string;
+    gst_tab?: string;
+    bank_id?: string | number;
+  }
 ): Promise<DynamicReportRow[]> {
   const id = reportId.toLowerCase();
-  const basePayload = {
+  const page = params.page || 1;
+  const limit = params.limit || 50;
+  const basePayload: Record<string, any> = {
     from_date: params.from_date,
     to_date: params.to_date,
     start_date: params.from_date,
     end_date: params.to_date,
     date: params.to_date,
     search: params.search || '',
-    page: 1,
-    limit: 50,
+    page,
+    limit,
   };
+  if (params.party_id) {
+    basePayload.party_id = params.party_id;
+    basePayload.party_name = params.party_id;
+  }
+  if (params.fy) {
+    basePayload.financial_year = params.fy;
+    basePayload.fy = params.fy;
+  }
 
   let endpoint = '';
+  let method: 'GET' | 'POST' = 'POST';
   let payload: Record<string, any> = basePayload;
 
   if (id === 'cash_in_hand') {
     endpoint = '/cash/getCashInHandDetails';
-    payload = { getmonth: null, getyear: new Date().getFullYear().toString(), page: 1, limit: 50 };
+    payload = { getmonth: null, getyear: new Date().getFullYear().toString(), page, limit };
   } else if (id === 'cash_at_bank') {
     endpoint = '/cash/getCashAtBankDetails';
-    payload = { page: 1, limit: 50 };
+    payload = { page, limit };
   } else if (id === 'bank_deposit') {
     endpoint = '/cash/getBankDepositDetails';
+  } else if (id === 'cash_flow_report') {
+    endpoint = '/cash/getCashFlowReport';
+  } else if (id === 'bank_flow_report') {
+    endpoint = '/cash/getBankTxnFlowDetails';
+    payload = { ...basePayload, bankId: params.bank_id || null };
   } else if (id === 'expense_head') {
     endpoint = '/cash/getExpenseHeadDetail';
-    payload = { page: 1, limit: 50 };
+    payload = { page, limit };
   } else if (id === 'purchase_cancel') {
     endpoint = '/purchase/getPurchaseCancelDetail';
+  } else if (id === 'purchase_credit') {
+    endpoint = '/purchase/getPurchaseCreditDetail';
   } else if (id === 'purchase_receipt') {
     endpoint = '/purchase/getPurchaseReceiptRegister';
   } else if (id === 'purchase_ledger') {
@@ -887,8 +959,21 @@ export async function fetchDynamicReportApi(
     endpoint = '/purchase/getPurchaseAdvancePayment';
   } else if (id === 'stock_detail_exec') {
     endpoint = '/stocks/getExecutiveStockDetail';
-  } else if (id === 'material_transfer') {
+  } else if (id === 'material_transfer' || id === 'stock_transfer') {
     endpoint = '/stocks/getStockTransferRegister';
+  } else if (id === 'dtr_txn') {
+    endpoint = '/stocks/getDistTransRegister';
+  } else if (id === 'all_sales_stock') {
+    endpoint = '/stocks/getExecutiveStockRegister';
+    payload = { search_date: params.to_date, page, limit };
+  } else if (id === 'autofill_stock') {
+    endpoint = '/stocks/getAutofillStockTransferDetail';
+  } else if (id === 'dtr_autofill') {
+    endpoint = '/stocks/getDistAutofillSaleDetail';
+  } else if (id === 'monthly_stock_report') {
+    endpoint = '/distributor-stock/monthly-report';
+    method = 'GET';
+    payload = { from_date: params.from_date, to_date: params.to_date, page, limit };
   } else if (id === 'exec_attendance' || id === 'shift_master' || id === 'leave_history') {
     endpoint = '/sale-attendance/getRetailerAttendance';
   } else if (id === 'exec_outstanding_report') {
@@ -897,6 +982,14 @@ export async function fetchDynamicReportApi(
     endpoint = '/miscellaneous/getBulkPurchaseDetail';
   } else if (id === 'gst_summary_report') {
     endpoint = '/gst-register/report';
+    payload = {
+      from_date: params.from_date,
+      to_date: params.to_date,
+      tab: params.gst_tab || 'gstr3b',
+      portalType: 'all',
+      page,
+      limit,
+    };
   } else if (id === 'profit_loss_report') {
     try {
       const res = await apiClient.get<any>('/trading-pl/account');
@@ -922,8 +1015,8 @@ export async function fetchDynamicReportApi(
             .map(([k, v]) => [k, String(v)])
         ),
       }));
-    } catch {
-      return [];
+    } catch (err) {
+      throw new Error(parseApiError(err));
     }
   } else if (id === 'sales_cancel_edit') {
     endpoint = '/sales/getSaleCancelEditHistory';
@@ -970,21 +1063,18 @@ export async function fetchDynamicReportApi(
   } else if (id === 'same_gstin') {
     endpoint = '/miscellaneous/getSerialGstinNoDetail';
   } else if (id === 'advance_payment') {
-    endpoint = '/sale/getAdvancePaymentDetail';
-  } else if (id === 'dtr_txn') {
-    endpoint = '/stock/getDtrTxn';
-  } else if (id === 'stock_transfer') {
-    endpoint = '/stock/getStockTransfer';
-  } else if (id === 'all_sales_stock') {
-    endpoint = '/stock/getAllSalesStock';
-  } else if (id === 'autofill_stock') {
-    endpoint = '/stock/getAutofillStock';
+    endpoint = '/sales/getAdvancePaymentDetail';
+    method = 'GET';
+    payload = { party_name: params.party_id || '' };
   }
 
   if (!endpoint) return [];
 
   try {
-    const res = await apiClient.post<any>(endpoint, payload);
+    const res =
+      method === 'GET'
+        ? await apiClient.get<any>(endpoint, { params: payload })
+        : await apiClient.post<any>(endpoint, payload);
     const d = res.data?.data;
     const rawList: any[] = Array.isArray(d)
       ? d
@@ -992,10 +1082,16 @@ export async function fetchDynamicReportApi(
       ? d.rows
       : Array.isArray(d?.finalRows)
       ? d.finalRows
+      : Array.isArray(d?.finalData)
+      ? d.finalData
+      : Array.isArray(d?.tableData)
+      ? d.tableData
       : Array.isArray(d?.data)
       ? d.data
       : Array.isArray(d?.list)
       ? d.list
+      : Array.isArray(res.data?.rows)
+      ? res.data.rows
       : [];
 
     return rawList.map((r: any, idx: number) => {
@@ -1005,6 +1101,7 @@ export async function fetchDynamicReportApi(
         r.bankName ||
         r.head_name ||
         r.product_name ||
+        r.user_name ||
         r.sales_executive ||
         r.accountHolderName ||
         r.name ||
@@ -1061,7 +1158,7 @@ export async function fetchDynamicReportApi(
         details,
       };
     });
-  } catch {
-    return [];
+  } catch (err) {
+    throw new Error(parseApiError(err));
   }
 }

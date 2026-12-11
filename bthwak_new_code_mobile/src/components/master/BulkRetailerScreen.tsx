@@ -38,7 +38,13 @@ export const BulkRetailerScreen: React.FC<BulkRetailerScreenProps> = ({ onBack }
 
   // Search & Filter State
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedFosFilter, setSelectedFosFilter] = useState<number | null>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 350);
+    return () => clearTimeout(t);
+  }, [search]);
   const [parties, setParties] = useState<BulkPartyItem[]>([]);
   const [fosList, setFosList] = useState<FOSOption[]>([]);
   const [beatList, setBeatList] = useState<BeatOption[]>([]);
@@ -78,7 +84,7 @@ export const BulkRetailerScreen: React.FC<BulkRetailerScreenProps> = ({ onBack }
       else setIsLoading(true);
 
       const res = await fetchBulkRetailersApi({
-        search: search.trim(),
+        search: debouncedSearch,
         sale_id: selectedFosFilter != null ? selectedFosFilter : '',
         limit: 200,
       });
@@ -90,7 +96,7 @@ export const BulkRetailerScreen: React.FC<BulkRetailerScreenProps> = ({ onBack }
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [search, selectedFosFilter]);
+  }, [debouncedSearch, selectedFosFilter]);
 
   useEffect(() => {
     loadParties();

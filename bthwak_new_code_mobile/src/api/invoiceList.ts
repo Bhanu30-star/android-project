@@ -1,4 +1,7 @@
-import { apiClient } from './client';
+import { Platform } from 'react-native';
+import { File, Paths } from 'expo-file-system';
+import { API_BASE_URL, apiClient } from './client';
+import { getAuthToken } from '@/utils/secureStore';
 
 export interface InvoiceRecord {
   transaction_id: number;
@@ -221,4 +224,59 @@ export async function convertChallanToInvoiceApi(
     }
   );
   return res.data;
+}
+
+export interface DownloadedInvoicePdf {
+  uri: string;
+  file?: File;
+  blob?: Blob;
+  fileName: string;
+  isWeb: boolean;
+}
+
+/**
+ * Download authenticated Invoice PDF from /invoice/generate-pdf
+ */
+export async function downloadInvoicePdfApi(
+  transactionId: number | string,
+  lang: 'Eng' | 'Hnd' = 'Eng',
+  billNo?: string
+): Promise<DownloadedInvoicePdf> {
+  const safeName = (billNo || `invoice_${transactionId}`).replace(/[^a-zA-Z0-9_-]/g, '_');
+  const fileName = `${safeName}_${lang}.pdf`;
+
+  if (Platform.OS === 'web') {
+    const res = await apiClient.get('/invoice/generate-pdf', {
+      params: { id: transactionId, lang },
+      responseType: 'blob',
+      timeout: 60000,
+    });
+    const blob = new Blob([res.data], { type: 'application/pdf' });
+    const uri = URL.createObjectURL(blob);
+    return { uri, blob, fileName, isWeb: true };
+  }
+
+  const token = await getAuthToken();
+  if (!token) {
+    throw new Error('Authentication token missing. Please log in again.');
+  }
+
+  const downloadUrl = `${API_BASE_URL}/invoice/generate-pdf?id=${encodeURIComponent(
+    String(transactionId)
+  )}&lang=${encodeURIComponent(lang)}`;
+  const targetFile = new File(Paths.cache, fileName);
+
+  const downloadedFile = await File.downloadFileAsync(downloadUrl, targetFile, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/pdf',
+    },
+    idempotent: true,
+  });
+
+  if (!downloadedFile.exists) {
+    throw new Error('Downloaded PDF file could not be saved.');
+  }
+
+  return { uri: downloadedFile.uri, file: downloadedFile, fileName, isWeb: false };
 }

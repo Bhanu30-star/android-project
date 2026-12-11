@@ -90,6 +90,7 @@ export interface SubmitReturnStockCreditNotePayload {
   billType: string;
   netAmount: number;
   tcsAmount: number;
+  tdsAmount?: number;
   remark?: string;
 }
 
@@ -104,6 +105,7 @@ export interface SubmitDirectCreditNotePayload {
   totalAmount: number;
   netAmount: number;
   tcsAmount: number;
+  tdsAmount?: number;
   remark?: string;
 }
 

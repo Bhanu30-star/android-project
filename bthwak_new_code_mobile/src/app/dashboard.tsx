@@ -469,7 +469,9 @@ export default function DashboardScreen() {
                 {/* Cash Balance */}
                 <TouchableOpacity
                   style={styles.insightCard}
-                  onPress={handleOpenCashCollectedDetail}
+                  onPress={() =>
+                    router.push('/report-viewer?id=cash_in_hand&title=Cash%20In%20Hand&category=Cash%20%26%20Bank' as any)
+                  }
                   activeOpacity={0.8}
                 >
                   <View style={styles.insightTopRow}>
@@ -486,7 +488,9 @@ export default function DashboardScreen() {
                 {/* Bank Balance */}
                 <TouchableOpacity
                   style={styles.insightCard}
-                  onPress={handleOpenCashCollectedDetail}
+                  onPress={() =>
+                    router.push('/report-viewer?id=cash_at_bank&title=Cash%20At%20Bank&category=Cash%20%26%20Bank' as any)
+                  }
                   activeOpacity={0.8}
                 >
                   <View style={styles.insightTopRow}>

@@ -215,6 +215,72 @@ export async function addProductSubCategoryApi(
   }
 }
 
+// 5b. Update category name
+export async function updateProductCategoryApi(
+  categoryId: number,
+  categoryName: string
+): Promise<{ message: string }> {
+  try {
+    const res = await apiClient.post('/product/updateProductCategoryData', {
+      category_id: categoryId,
+      category_name: categoryName.trim(),
+    });
+    return { message: res.data?.message || 'Category updated successfully' };
+  } catch (error) {
+    throw new Error(parseApiError(error));
+  }
+}
+
+// 5c. Update category status
+export async function updateProductCategoryStatusApi(
+  categoryId: number,
+  status: 'Active' | 'Deactive' | 'Deleted'
+): Promise<{ message: string }> {
+  try {
+    const res = await apiClient.post('/product/updateProductCategoryStatus', {
+      category_id: categoryId,
+      status,
+    });
+    return { message: res.data?.message || 'Category status updated' };
+  } catch (error) {
+    throw new Error(parseApiError(error));
+  }
+}
+
+// 5d. Update subcategory name
+export async function updateProductSubCategoryApi(
+  subcategoryId: number,
+  categoryId: number,
+  subCategoryName: string
+): Promise<{ message: string }> {
+  try {
+    const res = await apiClient.post('/product/updateProductSubCategoryData', {
+      subcategory_id: subcategoryId,
+      category_id: categoryId,
+      subcategory_name: subCategoryName.trim(),
+    });
+    return { message: res.data?.message || 'Sub Category updated successfully' };
+  } catch (error) {
+    throw new Error(parseApiError(error));
+  }
+}
+
+// 5e. Update subcategory status
+export async function updateProductSubCategoryStatusApi(
+  subcategoryId: number,
+  status: 'Active' | 'Deactive' | 'Deleted'
+): Promise<{ message: string }> {
+  try {
+    const res = await apiClient.post('/product/updateProductSubCategoryStatus', {
+      subcategory_id: subcategoryId,
+      status,
+    });
+    return { message: res.data?.message || 'Sub Category status updated' };
+  } catch (error) {
+    throw new Error(parseApiError(error));
+  }
+}
+
 // 6. Update product status (Active, Deactive, Deleted)
 export async function updateProductStatusApi(
   productId: number,

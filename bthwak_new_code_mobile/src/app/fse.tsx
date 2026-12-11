@@ -18,6 +18,12 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { parseApiError } from '@/api/client';
+import {
+  downloadAuthenticatedPdf,
+  previewDownloadedPdf,
+  shareDownloadedPdf,
+} from '@/utils/pdfHelper';
 import { useAuth } from '../hooks/useAuth';
 import { AppDrawer } from '../components/navigation/AppDrawer';
 import {
@@ -483,7 +489,7 @@ export default function FseScreen() {
       setPendingCartSelection({});
       void loadFseCart();
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Failed to add items to cart.');
+      Alert.alert('Error', parseApiError(err) || 'Failed to add items to cart.');
     } finally {
       setIsAddingToCart(false);
     }
@@ -740,6 +746,10 @@ export default function FseScreen() {
       }
     }
 
+    if (isGeneratingInvoice) {
+      return;
+    }
+
     Alert.alert(
       'Generate Invoice',
       `Confirm ${saleInvoiceType} for ${saleParty.party_name}?\nTotal: ₹${saleFinalAmount.toLocaleString('en-IN')}`,
@@ -748,6 +758,7 @@ export default function FseScreen() {
         {
           text: 'Generate Now',
           onPress: async () => {
+            if (isGeneratingInvoice) return;
             setIsGeneratingInvoice(true);
             try {
               // 1. Sync line items into backend sale cart
@@ -809,8 +820,7 @@ export default function FseScreen() {
               // 5. Refresh live inventory
               void loadFseData();
             } catch (err: any) {
-              const msg = err?.response?.data?.message || err?.message || 'Failed to generate sale invoice.';
-              Alert.alert('Invoice Generation Failed', msg);
+              Alert.alert('Invoice Generation Failed', parseApiError(err));
             } finally {
               setIsGeneratingInvoice(false);
             }
@@ -1915,30 +1925,33 @@ export default function FseScreen() {
   // MAIN RETURN
   // -------------------------------------------------------------
   return (
-    <View style={[styles.safeArea, { paddingTop: insets.top }]}>
-      {/* APP TOP BAR */}
-      <View style={styles.appHeader}>
-        {/* Left Hamburger Icon */}
+    <View style={styles.safeArea}>
+      {/* HERO GRADIENT HEADER */}
+      <LinearGradient
+        colors={['#052565', '#0B3F9E', '#1458C8']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.appHeader, { paddingTop: Math.max(insets.top, 14) }]}
+      >
         <TouchableOpacity
           style={styles.headerIconBtn}
-          activeOpacity={0.7}
+          activeOpacity={0.8}
           onPress={() => setShowDrawer(true)}
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
         >
-          <Feather name="menu" size={24} color="#4338CA" />
+          <Feather name="menu" size={22} color="#0E204E" />
         </TouchableOpacity>
 
-        {/* Center Title */}
         <View style={styles.headerTitleBox}>
           <Text style={styles.headerTitleText}>FSE</Text>
+          <Text style={styles.headerSubText}>{isLiveOnline ? 'Online • Field Active' : 'Offline Mode'}</Text>
         </View>
 
-        {/* Right Actions: Live Switch & Bell Notification */}
         <View style={styles.headerRightActions}>
           <Switch
-            trackColor={{ false: '#CBD5E1', true: '#818CF8' }}
-            thumbColor={isLiveOnline ? '#4338CA' : '#F1F5F9'}
-            ios_backgroundColor="#CBD5E1"
+            trackColor={{ false: 'rgba(255,255,255,0.3)', true: '#22C55E' }}
+            thumbColor="#FFFFFF"
+            ios_backgroundColor="rgba(255,255,255,0.3)"
             onValueChange={setIsLiveOnline}
             value={isLiveOnline}
             style={styles.onlineSwitch}
@@ -1946,10 +1959,10 @@ export default function FseScreen() {
 
           <TouchableOpacity
             style={styles.notificationBtn}
-            activeOpacity={0.7}
+            activeOpacity={0.8}
             onPress={() => Alert.alert('Notifications', 'No new system messages.')}
           >
-            <Feather name="bell" size={22} color="#475569" />
+            <Feather name="bell" size={20} color="#FFFFFF" />
             {Number(userProductData?.user_message_count || 0) > 0 && (
               <View style={styles.bellBadge}>
                 <Text style={styles.bellBadgeText}>{userProductData?.user_message_count}</Text>
@@ -1957,7 +1970,7 @@ export default function FseScreen() {
             )}
           </TouchableOpacity>
         </View>
-      </View>
+      </LinearGradient>
 
       {/* CONTENT BY ACTIVE TAB */}
       <View style={styles.mainContainer}>
@@ -2626,6 +2639,47 @@ export default function FseScreen() {
               </View>
             </View>
 
+            {invoiceSuccessData?.transaction_id &&
+            !String(invoiceSuccessData.transaction_id).startsWith('INV-') ? (
+              <View style={[styles.invoiceSuccessBtnRow, { marginBottom: 10 }]}>
+                <TouchableOpacity
+                  style={[styles.invoiceSuccessPriBtn, { backgroundColor: '#0047AB' }]}
+                  onPress={async () => {
+                    try {
+                      const downloaded = await downloadAuthenticatedPdf(
+                        '/invoice/generate-pdf',
+                        { id: invoiceSuccessData.transaction_id, lang: 'Eng' },
+                        `invoice_${invoiceSuccessData.transaction_id}.pdf`
+                      );
+                      await previewDownloadedPdf(downloaded, `Invoice ${invoiceSuccessData.transaction_id}`);
+                    } catch (err: any) {
+                      Alert.alert('PDF Error', parseApiError(err));
+                    }
+                  }}
+                >
+                  <Text style={styles.invoiceSuccessPriBtnText}>View PDF</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.invoiceSuccessPriBtn, { backgroundColor: '#16A34A' }]}
+                  onPress={async () => {
+                    try {
+                      const downloaded = await downloadAuthenticatedPdf(
+                        '/invoice/generate-pdf',
+                        { id: invoiceSuccessData.transaction_id, lang: 'Eng' },
+                        `invoice_${invoiceSuccessData.transaction_id}.pdf`
+                      );
+                      await shareDownloadedPdf(downloaded, `Invoice ${invoiceSuccessData.transaction_id}`);
+                    } catch (err: any) {
+                      Alert.alert('Share Error', parseApiError(err));
+                    }
+                  }}
+                >
+                  <Text style={styles.invoiceSuccessPriBtnText}>Share PDF</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+
             <View style={styles.invoiceSuccessBtnRow}>
               <TouchableOpacity
                 style={styles.invoiceSuccessSecBtn}
@@ -2691,16 +2745,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    paddingBottom: 14,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
   },
   headerIconBtn: {
     width: 40,
     height: 40,
-    borderRadius: 10,
-    backgroundColor: '#EEF2FF',
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -2709,10 +2762,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerTitleText: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '800',
-    color: '#1E293B',
-    letterSpacing: 0.5,
+    color: '#FFFFFF',
+    letterSpacing: 0.4,
+  },
+  headerSubText: {
+    fontSize: 10,
+    color: 'rgba(255,255,255,0.85)',
+    fontWeight: '600',
+    marginTop: 1,
   },
   headerRightActions: {
     flexDirection: 'row',

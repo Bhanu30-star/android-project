@@ -93,7 +93,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const [gstin, setGstin] = useState('36AALFD7157J1Z0');
   const [udyamReg, setUdyamReg] = useState('343u2894823...');
   const [dlnNo, setDlnNo] = useState('2345tyuijhb');
-  const [gstUsername, setGstUsername] = useState('bthawk h');
+  const [gstUsername, setGstUsername] = useState('');
   const [itrUsername, setItrUsername] = useState('8934789328n,...');
   const [tcsApplicable, setTcsApplicable] = useState<'Yes' | 'No'>('No');
 

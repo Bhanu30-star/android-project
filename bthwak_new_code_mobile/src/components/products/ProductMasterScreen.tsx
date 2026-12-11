@@ -13,6 +13,8 @@ import {
   ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import {
   ProductItem,
@@ -35,6 +37,7 @@ interface ProductMasterScreenProps {
 }
 
 export const ProductMasterScreen: React.FC<ProductMasterScreenProps> = ({ onBack }) => {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
 
   // Search & Filters
@@ -240,8 +243,13 @@ export const ProductMasterScreen: React.FC<ProductMasterScreenProps> = ({ onBack
 
   return (
     <View style={styles.container}>
-      {/* Header Bar */}
-      <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) }]}>
+      {/* Hero Gradient Header */}
+      <LinearGradient
+        colors={['#052565', '#0B3F9E', '#1458C8']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.header, { paddingTop: Math.max(insets.top, 14) }]}
+      >
         <View style={styles.headerLeft}>
           {onBack && (
             <TouchableOpacity
@@ -249,24 +257,39 @@ export const ProductMasterScreen: React.FC<ProductMasterScreenProps> = ({ onBack
               onPress={onBack}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
-              <Feather name="arrow-left" size={22} color="#0E204E" />
+              <Feather name="chevron-left" size={22} color="#0E204E" />
             </TouchableOpacity>
           )}
-          <Text style={styles.headerTitle}>Products</Text>
+          <View>
+            <Text style={styles.headerTitle}>Product Master</Text>
+            <Text style={styles.headerSub}>
+              {totalCount} {totalCount === 1 ? 'product' : 'products'} available
+            </Text>
+          </View>
         </View>
 
-        <TouchableOpacity
-          style={styles.headerAddBtn}
-          onPress={() => {
-            setEditingProduct(null);
-            setAddEditModalVisible(true);
-          }}
-          activeOpacity={0.8}
-        >
-          <Feather name="plus" size={18} color="#FFFFFF" />
-          <Text style={styles.headerAddBtnText}>Add</Text>
-        </TouchableOpacity>
-      </View>
+        <View style={styles.headerRight}>
+          <TouchableOpacity
+            style={styles.headerIconBtn}
+            onPress={() => router.push('/waste-damage' as any)}
+            activeOpacity={0.8}
+            accessibilityLabel="Waste and Damage"
+          >
+            <Feather name="alert-triangle" size={17} color="#FFFFFF" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.headerAddBtn}
+            onPress={() => {
+              setEditingProduct(null);
+              setAddEditModalVisible(true);
+            }}
+            activeOpacity={0.85}
+          >
+            <Feather name="plus" size={16} color="#FFFFFF" />
+            <Text style={styles.headerAddBtnText}>Add</Text>
+          </TouchableOpacity>
+        </View>
+      </LinearGradient>
 
       {/* Search Bar */}
       <View style={styles.searchSection}>
@@ -772,50 +795,55 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingBottom: 12,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
-    elevation: 3,
-    shadowColor: '#0047AB',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
+    paddingBottom: 16,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   backBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: '#F8FAFD',
-    borderWidth: 1,
-    borderColor: '#DFE7F2',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
   },
   headerTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#0E204E',
-    letterSpacing: -0.3,
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
+  },
+  headerSub: {
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.8)',
+    marginTop: 1,
+  },
+  headerIconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   headerAddBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#0047AB',
+    gap: 5,
+    backgroundColor: '#FF6E00',
     paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    shadowColor: '#0047AB',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
-    elevation: 3,
+    paddingHorizontal: 14,
+    borderRadius: 999,
   },
   headerAddBtnText: {
     fontSize: 14,

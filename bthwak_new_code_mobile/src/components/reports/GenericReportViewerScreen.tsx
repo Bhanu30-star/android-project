@@ -15,6 +15,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import {
@@ -28,6 +29,7 @@ import {
   fetchDynamicReportApi,
 } from '@/api/reports';
 import { formatIndianCurrency, formatIndianNumber } from '@/utils/formatters';
+import { exportCsvFile } from '@/utils/pdfHelper';
 import {
   DateRangePickerModal,
   DatePresetKey,
@@ -85,16 +87,25 @@ export const GenericReportViewerScreen: React.FC = () => {
 
   // Data state
   const [records, setRecords] = useState<GenericRecord[]>([]);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [gstTab, setGstTab] = useState<string>('gstr3b');
+  const [page, setPage] = useState<number>(1);
+  const [hasMore, setHasMore] = useState<boolean>(false);
+  const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
 
   // Load records based on report type
-  const loadData = useCallback(async (isPull = false) => {
-    if (isPull) {
+  const loadData = useCallback(async (isPull = false, nextPage = 1) => {
+    if (nextPage > 1) {
+      setIsLoadingMore(true);
+    } else if (isPull) {
       setIsRefreshing(true);
     } else {
       setIsLoading(true);
     }
+    setErrorMsg(null);
 
     try {
+      setHasMore(false);
       if (reportId.includes('distributor_stock')) {
         const res = await fetchDistStockRegisterApi({
           date: toDate,
@@ -189,7 +200,7 @@ export const GenericReportViewerScreen: React.FC = () => {
           },
         }));
         setRecords(mapped);
-      } else if (reportId.includes('sales_exec') || reportId.includes('executive')) {
+      } else if (reportId === 'sales_executive') {
         const res = await fetchSalesExecSaleSummaryApi({
           year_month: toDate.slice(0, 7),
         });
@@ -316,16 +327,29 @@ export const GenericReportViewerScreen: React.FC = () => {
           from_date: fromDate,
           to_date: toDate,
           search: search.trim(),
+          page: nextPage,
+          limit: 50,
+          gst_tab: gstTab,
         });
-        setRecords(dynamicRows);
+        setHasMore(dynamicRows.length >= 50);
+        setPage(nextPage);
+        if (nextPage > 1) {
+          setRecords((prev) => [...prev, ...dynamicRows]);
+        } else {
+          setRecords(dynamicRows);
+        }
       }
-    } catch {
-      setRecords([]);
+    } catch (err: any) {
+      if (nextPage === 1) {
+        setRecords([]);
+      }
+      setErrorMsg(err?.message || 'Failed to load report data. Please try again.');
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
+      setIsLoadingMore(false);
     }
-  }, [reportId, fromDate, toDate, search]);
+  }, [reportId, fromDate, toDate, search, gstTab]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -392,7 +416,7 @@ export const GenericReportViewerScreen: React.FC = () => {
       `*Net Amount:* ${formatIndianCurrency(item.net_amount)}\n` +
       `*Status:* ${item.status}\n` +
       `--------------------------------\n` +
-      `Mandio Enterprise ERP Statement.`;
+      `Bthawk ERP Statement.`;
 
     try {
       await Share.share({ message: msg, title: item.voucher_no });
@@ -409,6 +433,10 @@ export const GenericReportViewerScreen: React.FC = () => {
 
   // Export CSV / Excel
   const handleExportExcel = async () => {
+    if (displayedRecords.length === 0) {
+      Alert.alert('No Data', 'No records available to export.');
+      return;
+    }
     try {
       const header = 'Sr,Voucher No,Date,Title,Subtitle,Qty,Tax/Disc,Net Amount,Mode,Status';
       const rowsCsv = displayedRecords.map((r, i) =>
@@ -421,46 +449,54 @@ export const GenericReportViewerScreen: React.FC = () => {
           r.quantity,
           r.tax_or_disc.toFixed(2),
           r.net_amount.toFixed(2),
-          `"${String(r.mode || '')}"`,
-          `"${String(r.status)}"`,
+          `"${String(r.mode || '').replace(/"/g, '""')}"`,
+          `"${String(r.status).replace(/"/g, '""')}"`,
         ].join(',')
       );
-      const totalRow = `TOTAL,,,,"${summary.totalEntries} entries",${summary.totalQty},,${summary.totalNet.toFixed(2)},,`;
+      const totalRow = `TOTAL,,,,"${summary.totalEntries} entries",${summary.totalQty},${summary.totalTaxOrDisc.toFixed(2)},${summary.totalNet.toFixed(2)},,`;
       const csvContent = [header, ...rowsCsv, totalRow].join('\n');
-      await Share.share({
-        message: csvContent,
-        title: `${reportTitle.replace(/\s+/g, '_')}_${fromDate}_${toDate}.csv`,
-      });
+      const fileName = `${reportTitle.replace(/\s+/g, '_')}_${fromDate}_${toDate}.csv`;
+      await exportCsvFile(csvContent, fileName, fileName);
     } catch {
       Alert.alert('Export Error', 'Unable to export CSV.');
     }
   };
 
-  // Print / PDF preview
+  // Print / Statement Share
   const handlePrintPdf = () => {
+    if (displayedRecords.length === 0) {
+      Alert.alert('No Data', 'No records available to print or share.');
+      return;
+    }
     Alert.alert(
-      'Print / PDF Statement',
-      `Generate GST-compliant print preview for ${reportTitle}?`,
+      'Print / Export Statement',
+      `Choose how you want to export ${reportTitle} (${displayedRecords.length} records):`,
       [
         {
-          text: 'Share Statement',
+          text: 'Export Excel (CSV)',
+          onPress: handleExportExcel,
+        },
+        {
+          text: 'Share Summary',
           onPress: async () => {
             try {
               const printMsg =
-                `*Mandio ${reportTitle.toUpperCase()} - STATEMENT*\n` +
+                `*BTHAWK ${reportTitle.toUpperCase()} - STATEMENT*\n` +
                 `Date Range: ${fromDate} to ${toDate}\n` +
                 `Total Entries: ${summary.totalEntries}\n` +
+                `Total Qty: ${formatIndianNumber(summary.totalQty)}\n` +
+                `Tax / Disc: ${formatIndianCurrency(summary.totalTaxOrDisc)}\n` +
                 `Consolidated Net: ${formatIndianCurrency(summary.totalNet)}\n` +
                 `--------------------------------\n` +
                 displayedRecords
-                  .slice(0, 10)
+                  .slice(0, 25)
                   .map(
                     (r, i) =>
                       `${i + 1}. ${r.voucher_no} | ${r.title} | ${formatIndianCurrency(r.net_amount)}`
                   )
                   .join('\n') +
-                (displayedRecords.length > 10 ? `\n...and ${displayedRecords.length - 10} more records.` : '') +
-                `\n--------------------------------\nMandio Enterprise ERP Statement.`;
+                (displayedRecords.length > 25 ? `\n...and ${displayedRecords.length - 25} more records.` : '') +
+                `\n--------------------------------\nBthawk ERP Statement.`;
               await Share.share({ message: printMsg, title: `${reportTitle}_Statement` });
             } catch {}
           },
@@ -471,57 +507,59 @@ export const GenericReportViewerScreen: React.FC = () => {
   };
 
   return (
-    <SafeAreaView style={styles.safeContainer} edges={['top', 'left', 'right']}>
-      {/* 1. TOP HEADER (CLEAN & SPACIOUS - NO OVERLAP) */}
-      <View style={styles.topHeader}>
+    <SafeAreaView style={styles.safeContainer} edges={['left', 'right']}>
+      {/* 1. HERO GRADIENT HEADER */}
+      <LinearGradient
+        colors={['#052565', '#0B3F9E', '#1458C8']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.topHeader, { paddingTop: Math.max(insets.top, 14) }]}
+      >
         <View style={styles.headerLeft}>
           <TouchableOpacity
             onPress={() => router.back()}
             style={styles.headerBackBtn}
-            activeOpacity={0.7}
+            activeOpacity={0.8}
           >
-            <Feather name="arrow-left" size={22} color="#0E204E" />
+            <Feather name="chevron-left" size={22} color="#0E204E" />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
             <Text style={styles.headerTitle} numberOfLines={1}>
               {reportTitle}
             </Text>
-            <Text style={styles.headerCategory} numberOfLines={1}>{reportCategory} • ERP Register</Text>
+            <Text style={styles.headerCategory} numberOfLines={1}>{reportCategory} • Bthawk Register</Text>
           </View>
         </View>
 
         {/* TOP RIGHT ACTIONS */}
         <View style={styles.headerRight}>
-          {/* EXCEL EXPORT BUTTON */}
           <TouchableOpacity
             onPress={handleExportExcel}
             style={styles.headerActionIconBtn}
-            activeOpacity={0.7}
+            activeOpacity={0.8}
             accessibilityLabel="Export Excel"
           >
-            <Feather name="download" size={15} color="#16A34A" />
+            <Feather name="download" size={15} color="#FFFFFF" />
           </TouchableOpacity>
 
-          {/* PRINT / PDF BUTTON */}
           <TouchableOpacity
             onPress={handlePrintPdf}
             style={styles.headerActionIconBtn}
-            activeOpacity={0.7}
+            activeOpacity={0.8}
             accessibilityLabel="Print Statement"
           >
-            <Feather name="printer" size={15} color="#0047AB" />
+            <Feather name="printer" size={15} color="#FFFFFF" />
           </TouchableOpacity>
 
-          {/* REFRESH BUTTON */}
           <TouchableOpacity
             style={styles.headerRefreshBtn}
             onPress={() => loadData(true)}
-            activeOpacity={0.7}
+            activeOpacity={0.8}
           >
-            <Feather name="rotate-cw" size={15} color="#0E204E" />
+            <Feather name="rotate-cw" size={15} color="#FFFFFF" />
           </TouchableOpacity>
         </View>
-      </View>
+      </LinearGradient>
 
       {/* 2. DATE FILTER & SEARCH SECTION */}
       <View style={styles.filterSection}>
@@ -586,6 +624,46 @@ export const GenericReportViewerScreen: React.FC = () => {
         </View>
       </View>
 
+      {/* GST Register Sub-Tabs when viewing GST Summary */}
+      {reportId === 'gst_summary_report' && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ maxHeight: 42, marginBottom: 6 }}
+          contentContainerStyle={{ paddingHorizontal: 16, gap: 8, alignItems: 'center' }}
+        >
+          {[
+            { key: 'gstr3b', label: 'GSTR 3B' },
+            { key: 'b2b', label: 'B2B' },
+            { key: 'b2c', label: 'B2C' },
+            { key: 'hsn', label: 'HSN' },
+            { key: 'tcs', label: 'TCS' },
+            { key: 'sale', label: 'Sale' },
+            { key: 'return', label: 'Return' },
+          ].map((t) => {
+            const active = gstTab === t.key;
+            return (
+              <TouchableOpacity
+                key={t.key}
+                onPress={() => setGstTab(t.key)}
+                style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  borderRadius: 16,
+                  backgroundColor: active ? '#0047AB' : '#FFFFFF',
+                  borderWidth: 1,
+                  borderColor: active ? '#0047AB' : '#DFE7F2',
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '700', color: active ? '#FFFFFF' : '#5A6B87' }}>
+                  {t.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      )}
+
       {/* 4. MAIN SCROLLVIEW & CARDS */}
       <ScrollView
         ref={scrollRef}
@@ -609,6 +687,21 @@ export const GenericReportViewerScreen: React.FC = () => {
           <View style={styles.loaderWrap}>
             <ActivityIndicator size="large" color="#0047AB" />
             <Text style={styles.loaderText}>Compiling statement register...</Text>
+          </View>
+        ) : errorMsg ? (
+          <View style={styles.emptyContainer}>
+            <View style={[styles.emptyIconCircle, { backgroundColor: '#FEF2F2' }]}>
+              <Feather name="alert-circle" size={32} color="#DC2626" />
+            </View>
+            <Text style={styles.emptyTitle}>Unable to Load Report</Text>
+            <Text style={styles.emptySubtitle}>{errorMsg}</Text>
+            <TouchableOpacity
+              style={styles.resetFilterBtn}
+              onPress={() => loadData(false, 1)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.resetFilterBtnText}>Retry</Text>
+            </TouchableOpacity>
           </View>
         ) : displayedRecords.length === 0 ? (
           <View style={styles.emptyContainer}>
@@ -733,6 +826,20 @@ export const GenericReportViewerScreen: React.FC = () => {
               </View>
             </TouchableOpacity>
           ))
+        )}
+        {hasMore && !isLoading && !errorMsg && (
+          <TouchableOpacity
+            style={[styles.resetFilterBtn, { alignSelf: 'center', marginTop: 12, marginBottom: 8 }]}
+            onPress={() => loadData(false, page + 1)}
+            disabled={isLoadingMore}
+            activeOpacity={0.8}
+          >
+            {isLoadingMore ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <Text style={styles.resetFilterBtnText}>Load More</Text>
+            )}
+          </TouchableOpacity>
         )}
       </ScrollView>
 
@@ -1081,42 +1188,39 @@ const styles = StyleSheet.create({
     backgroundColor: '#F4F8FD',
   },
 
-  // 1. TOP HEADER
+  // 1. HERO HEADER
   topHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#DFE7F2',
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
     flex: 1,
   },
   headerBackBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#F4F8FD',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#DFE7F2',
   },
   headerTitle: {
     fontSize: 17,
-    fontWeight: '800',
-    color: '#0E204E',
-    letterSpacing: -0.3,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
   },
   headerCategory: {
-    fontSize: 10,
-    color: '#5A6B87',
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.8)',
     marginTop: 1,
   },
   headerRight: {
@@ -1141,24 +1245,20 @@ const styles = StyleSheet.create({
     color: '#0047AB',
   },
   headerActionIconBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: '#F4F8FD',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255,255,255,0.18)',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#DFE7F2',
   },
   headerRefreshBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: '#F4F8FD',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255,255,255,0.18)',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#DFE7F2',
   },
 
   // 2. SEARCH BAR

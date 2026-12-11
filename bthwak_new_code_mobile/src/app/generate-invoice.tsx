@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -14,6 +14,8 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { parseApiError } from '@/api/client';
+import { InvoiceRecord } from '@/api/invoiceList';
 import {
   invoiceService,
   RetailerParty,
@@ -38,6 +40,7 @@ import { AddItemsSheet } from '@/components/invoice/AddItemsSheet';
 import { AdditionalChargesSheet } from '@/components/invoice/AdditionalChargesSheet';
 import { CalendarPickerModal } from '@/components/common/CalendarPickerModal';
 import { SoldBySelectSheet } from '@/components/invoice/SoldBySelectSheet';
+import { InvoiceReceiptModal } from '@/components/invoice/InvoiceReceiptModal';
 import { AppDrawer } from '@/components/navigation/AppDrawer';
 import { AppTabBar } from '@/components/navigation/AppTabBar';
 import { useAuth } from '@/hooks/useAuth';
@@ -72,6 +75,8 @@ export default function GenerateInvoiceScreen() {
   // Quick Pickers
   const [reverseChargePickerOpen, setReverseChargePickerOpen] = useState(false);
   const [invoiceTypePickerOpen, setInvoiceTypePickerOpen] = useState(false);
+  const [createdReceiptInvoice, setCreatedReceiptInvoice] = useState<InvoiceRecord | null>(null);
+  const isSubmittingRef = useRef(false);
 
   // Load draft on mount
   useEffect(() => {
@@ -114,11 +119,14 @@ export default function GenerateInvoiceScreen() {
   const {
     data: cartData,
     isLoading: isCartLoading,
+    isError: isCartError,
+    error: cartError,
     refetch: refetchCart,
   } = useQuery({
     queryKey: ['invoice-cart'],
     queryFn: () => invoiceService.getCartDetail(),
     staleTime: 5000,
+    retry: 2,
   });
 
   const cartLines: CartLineItem[] = cartData?.cart_list || [];
@@ -264,40 +272,90 @@ export default function GenerateInvoiceScreen() {
   // Direct Submit Mutation
   const submitMutation = useMutation({
     mutationFn: (payload: GenerateInvoicePayload) => invoiceService.generateSaleInvoice(payload),
+    onSettled: () => {
+      isSubmittingRef.current = false;
+    },
     onSuccess: async (res) => {
       await invoiceStorage.clearDraft();
+      queryClient.setQueryData(['invoice-cart'], {
+        cart_list: [],
+        total_amount: 0,
+        total_discount: 0,
+        total_tax_amount: 0,
+        total_cess_amount: 0,
+        total_net_amount: 0,
+        total_crate: 0,
+        total_bottel: 0,
+      });
       queryClient.invalidateQueries({ queryKey: ['invoice-cart'] });
       queryClient.invalidateQueries({ queryKey: ['invoice-product-catalog'] });
+
+      const txnId =
+        res?.data?.transaction_id ??
+        res?.data?.txn_id ??
+        res?.data?.id ??
+        res?.transaction_id;
       const invoiceBillNo = res?.data?.bill_no || res?.data?.invoice_no || 'Invoice';
-      Alert.alert(
-        'Invoice Generated Successfully',
-        `Invoice #${invoiceBillNo} has been generated.`,
-        [
-          {
-            text: 'View Invoices',
-            onPress: () => router.push('/invoice' as any),
-          },
-          {
-            text: 'New Invoice',
-            onPress: () => {
-              setDraft(initialDraftState);
-              refetchCart();
+      const generatedRecord: InvoiceRecord | null = txnId
+        ? {
+            transaction_id: Number(txnId),
+            transaction_bill_number: String(invoiceBillNo),
+            party_name: draft.party?.partyName || 'Customer',
+            party_phone: draft.party?.partyPhone,
+            bill_type: draft.invoiceType,
+            payment_mode: draft.paymentMode,
+            final_amt: totals.roundedPayableAmount,
+          }
+        : null;
+
+      setDraft(initialDraftState);
+      refetchCart();
+
+      if (generatedRecord) {
+        Alert.alert(
+          'Invoice Generated Successfully',
+          `Invoice #${invoiceBillNo} has been generated.`,
+          [
+            {
+              text: 'View / Share Bill',
+              onPress: () => setCreatedReceiptInvoice(generatedRecord),
             },
-          },
-        ]
-      );
+            {
+              text: 'View Invoices',
+              onPress: () => router.push('/invoice' as any),
+            },
+            {
+              text: 'New Invoice',
+              style: 'cancel',
+            },
+          ]
+        );
+      } else {
+        Alert.alert(
+          'Invoice Generated Successfully',
+          `Invoice #${invoiceBillNo} has been generated.`,
+          [
+            {
+              text: 'View Invoices',
+              onPress: () => router.push('/invoice' as any),
+            },
+            {
+              text: 'New Invoice',
+              style: 'cancel',
+            },
+          ]
+        );
+      }
     },
     onError: (err: any) => {
-      const serverMsg =
-        err?.response?.data?.message ||
-        err?.message ||
-        'Could not generate invoice. Please try again.';
-      const displayMsg = Array.isArray(serverMsg) ? serverMsg.join('\n') : String(serverMsg);
-      Alert.alert('Generation Failed', displayMsg);
+      Alert.alert('Generation Failed', parseApiError(err));
     },
   });
 
   const handleDirectSubmit = () => {
+    if (isSubmittingRef.current || submitMutation.isPending) {
+      return;
+    }
     // 1. Party Validation (matching web frontend lines 439-442)
     if (!draft.party || !draft.party.partyId || draft.party.partyId <= 0) {
       Alert.alert(
@@ -386,7 +444,7 @@ export default function GenerateInvoiceScreen() {
       courier_date: draft.courierDate || '',
       remark: draft.remark || '',
 
-      tot_amt_val: Math.max(1, Math.round(totalBeforeAnyDiscount)),
+      tot_amt_val: Math.max(1, Number(totalBeforeAnyDiscount.toFixed(2))),
       labour_charges: labour ? String(labour) : '',
       freight_charges: freight ? String(freight) : '',
       other_expence_charges: other ? String(other) : '',
@@ -420,7 +478,11 @@ export default function GenerateInvoiceScreen() {
         {
           text: 'Confirm',
           style: 'default',
-          onPress: () => submitMutation.mutate(payload),
+          onPress: () => {
+            if (isSubmittingRef.current || submitMutation.isPending) return;
+            isSubmittingRef.current = true;
+            submitMutation.mutate(payload);
+          },
         },
       ]
     );
@@ -622,6 +684,26 @@ export default function GenerateInvoiceScreen() {
           {isCartLoading ? (
             <View style={styles.cartLoadingContainer}>
               <ActivityIndicator size="small" color={Colors.primary} />
+            </View>
+          ) : isCartError ? (
+            <View style={styles.emptyCartBox}>
+              <Feather name="wifi-off" size={24} color={Colors.error} />
+              <Text style={[styles.emptyCartPrompt, { color: Colors.error, textAlign: 'center' }]}>
+                {parseApiError(cartError)}
+              </Text>
+              <TouchableOpacity
+                onPress={() => refetchCart()}
+                style={{
+                  marginTop: 8,
+                  paddingHorizontal: 14,
+                  paddingVertical: 7,
+                  borderRadius: 8,
+                  backgroundColor: Colors.primary,
+                }}
+                activeOpacity={0.8}
+              >
+                <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12 }}>Retry Cart</Text>
+              </TouchableOpacity>
             </View>
           ) : cartLines.length === 0 ? (
             <View style={styles.emptyCartBox}>
@@ -1246,6 +1328,12 @@ export default function GenerateInvoiceScreen() {
         onSelect={(user) => {
           updateDraft({ soldBy: user.id, soldByName: user.name });
         }}
+      />
+
+      <InvoiceReceiptModal
+        visible={Boolean(createdReceiptInvoice)}
+        invoice={createdReceiptInvoice}
+        onClose={() => setCreatedReceiptInvoice(null)}
       />
 
       {/* Reverse Charges Picker Modal */}

@@ -10,14 +10,20 @@ import {
   ActivityIndicator,
   RefreshControl,
   Alert,
-  Share,
   Platform,
   Linking,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Theme } from '@/theme';
+import { parseApiError } from '@/api/client';
+import {
+  downloadAuthenticatedPdf,
+  previewDownloadedPdf,
+  shareDownloadedPdf,
+} from '@/utils/pdfHelper';
 import {
   fetchReceiptBookApi,
   cancelReceiptVoucherApi,
@@ -190,7 +196,28 @@ export const ReceiptBookScreen: React.FC = () => {
     }
   };
 
-  // Share receipt details via WhatsApp
+  const getReceiptPdfType = () => {
+    if (activeTab === 'money') return 'Money';
+    if (activeTab === 'other') return 'Other';
+    return 'Credit';
+  };
+
+  // Download / View Receipt PDF
+  const handleOpenReceiptPdf = async (item: ReceiptBookItem) => {
+    try {
+      const rType = getReceiptPdfType();
+      const downloaded = await downloadAuthenticatedPdf(
+        '/sale/generate-pdf',
+        { id: item.receipt_id, type: rType, lang: 'Eng' },
+        `receipt_${item.receipt_no || item.receipt_id}.pdf`
+      );
+      await previewDownloadedPdf(downloaded, `Receipt ${item.receipt_no}`);
+    } catch (err: any) {
+      Alert.alert('PDF Error', parseApiError(err) || 'Unable to generate receipt PDF.');
+    }
+  };
+
+  // Share receipt PDF via OS share / WhatsApp
   const handleShareReceipt = async (item: ReceiptBookItem) => {
     const shareText =
       `*Mandio PAYMENT RECEIPT* 🧾\n` +
@@ -209,11 +236,16 @@ export const ReceiptBookScreen: React.FC = () => {
       `Generated securely via Mandio ERP.`;
 
     try {
-      await Share.share({
-        message: shareText,
-        title: `Receipt ${item.receipt_no}`,
-      });
-    } catch {}
+      const rType = getReceiptPdfType();
+      const downloaded = await downloadAuthenticatedPdf(
+        '/sale/generate-pdf',
+        { id: item.receipt_id, type: rType, lang: 'Eng' },
+        `receipt_${item.receipt_no || item.receipt_id}.pdf`
+      );
+      await shareDownloadedPdf(downloaded, `Receipt ${item.receipt_no}`, shareText);
+    } catch (err: any) {
+      Alert.alert('Share Error', parseApiError(err) || 'Unable to share receipt PDF.');
+    }
   };
 
   // Direct Phone Dial
@@ -241,9 +273,14 @@ export const ReceiptBookScreen: React.FC = () => {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      {/* 1. TOP HEADER BAR (CLEAN & SPACIOUS - NO OVERLAP) */}
-      <View style={styles.header}>
+    <SafeAreaView style={styles.safeArea} edges={['left', 'right']}>
+      {/* 1. HERO GRADIENT HEADER */}
+      <LinearGradient
+        colors={['#052565', '#0B3F9E', '#1458C8']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.header, { paddingTop: Math.max(insets.top, 14) }]}
+      >
         <View style={styles.headerLeft}>
           <TouchableOpacity
             style={styles.backButton}
@@ -254,36 +291,38 @@ export const ReceiptBookScreen: React.FC = () => {
                 router.replace('/dashboard');
               }
             }}
-            activeOpacity={0.7}
+            activeOpacity={0.8}
           >
-            <Feather name="chevron-left" size={24} color="#0E204E" />
+            <Feather name="chevron-left" size={22} color="#0E204E" />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle} numberOfLines={1}>Receipt Register</Text>
-            <Text style={styles.headerSubtitle} numberOfLines={1}>Vouchers, settlements & payment slips</Text>
+            <Text style={styles.headerTitle} numberOfLines={1}>Receipt Book</Text>
+            <Text style={styles.headerSubtitle} numberOfLines={1}>
+              {filteredRecords.length} {filteredRecords.length === 1 ? 'voucher' : 'vouchers'} • Vouchers & settlements
+            </Text>
           </View>
         </View>
 
         {/* TOP RIGHT ACTIONS */}
         <View style={styles.headerActions}>
           <TouchableOpacity
-            style={styles.newReceiptBtn}
-            onPress={() => router.push('/generate-receipt')}
+            style={styles.iconBtn}
+            onPress={() => loadReceipts(true)}
             activeOpacity={0.8}
           >
-            <Feather name="plus" size={14} color="#FFFFFF" />
-            <Text style={styles.newReceiptBtnText}>New</Text>
+            <Feather name="rotate-cw" size={16} color="#FFFFFF" />
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.iconBtn}
-            onPress={() => loadReceipts(true)}
-            activeOpacity={0.7}
+            style={styles.newReceiptBtn}
+            onPress={() => router.push('/generate-receipt')}
+            activeOpacity={0.85}
           >
-            <Feather name="rotate-cw" size={16} color="#0E204E" />
+            <Feather name="plus" size={15} color="#FFFFFF" />
+            <Text style={styles.newReceiptBtnText}>New</Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </LinearGradient>
 
       {/* 2. THREE-TAB SELECTOR (CREDIT / MONEY / OTHER) */}
       <View style={styles.tabBarContainer}>
@@ -655,7 +694,27 @@ export const ReceiptBookScreen: React.FC = () => {
                 <Feather name="chevron-right" size={18} color="#8FA0B8" />
               </TouchableOpacity>
 
-              {/* Option 2: WhatsApp Share */}
+              {/* Option 1b: Download / View PDF */}
+              <TouchableOpacity
+                style={styles.actionSheetRow}
+                onPress={() => {
+                  const receipt = actionSheetReceipt;
+                  setActionSheetReceipt(null);
+                  handleOpenReceiptPdf(receipt);
+                }}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.actionIconWrap, { backgroundColor: '#EEF2FF' }]}>
+                  <Feather name="file-text" size={20} color="#4F46E5" />
+                </View>
+                <View style={styles.actionTextWrap}>
+                  <Text style={styles.actionRowTitle}>Download / View PDF</Text>
+                  <Text style={styles.actionRowSub}>Open official receipt PDF voucher</Text>
+                </View>
+                <Feather name="chevron-right" size={18} color="#8FA0B8" />
+              </TouchableOpacity>
+
+              {/* Option 2: Share PDF */}
               <TouchableOpacity
                 style={styles.actionSheetRow}
                 onPress={() => {
@@ -669,8 +728,8 @@ export const ReceiptBookScreen: React.FC = () => {
                   <Ionicons name="logo-whatsapp" size={20} color="#059669" />
                 </View>
                 <View style={styles.actionTextWrap}>
-                  <Text style={styles.actionRowTitle}>Share on WhatsApp</Text>
-                  <Text style={styles.actionRowSub}>Send receipt voucher breakdown to customer</Text>
+                  <Text style={styles.actionRowTitle}>Share Receipt PDF</Text>
+                  <Text style={styles.actionRowSub}>Send receipt PDF voucher to customer</Text>
                 </View>
                 <Feather name="chevron-right" size={18} color="#8FA0B8" />
               </TouchableOpacity>
@@ -852,6 +911,17 @@ export const ReceiptBookScreen: React.FC = () => {
               {/* SLIP BOTTOM ACTIONS */}
               <View style={styles.slipActionRow}>
                 <TouchableOpacity
+                  style={[styles.slipShareMainBtn, { backgroundColor: '#0047AB' }]}
+                  onPress={() => {
+                    handleOpenReceiptPdf(selectedReceiptForSlip);
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Feather name="file-text" size={17} color="#FFFFFF" style={{ marginRight: 6 }} />
+                  <Text style={styles.slipShareMainBtnText}>PDF</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
                   style={styles.slipShareMainBtn}
                   onPress={() => {
                     handleShareReceipt(selectedReceiptForSlip);
@@ -859,7 +929,7 @@ export const ReceiptBookScreen: React.FC = () => {
                   activeOpacity={0.8}
                 >
                   <Ionicons name="logo-whatsapp" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
-                  <Text style={styles.slipShareMainBtnText}>Share on WhatsApp</Text>
+                  <Text style={styles.slipShareMainBtnText}>Share PDF</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -934,42 +1004,39 @@ const styles = StyleSheet.create({
     backgroundColor: '#F4F8FD',
   },
 
-  // 1. TOP HEADER
+  // 1. HERO HEADER
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#DFE7F2',
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
     flex: 1,
   },
   backButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#F4F8FD',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#DFE7F2',
   },
   headerTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#0E204E',
-    letterSpacing: -0.3,
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
   },
   headerSubtitle: {
-    fontSize: 10,
-    color: '#5A6B87',
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.8)',
     marginTop: 1,
   },
   headerActions: {
@@ -996,21 +1063,21 @@ const styles = StyleSheet.create({
   newReceiptBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0047AB',
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    borderRadius: 8,
-    gap: 3,
+    backgroundColor: '#FF6E00',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    gap: 4,
   },
   newReceiptBtnText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
     color: '#FFFFFF',
   },
   iconBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: '#F4F8FD',
     alignItems: 'center',
     justifyContent: 'center',

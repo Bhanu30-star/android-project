@@ -9,12 +9,13 @@ import {
   ActivityIndicator,
   Alert,
   RefreshControl,
-  Share,
   Modal,
 } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import { parseApiError } from '@/api/client';
+import { downloadAuthenticatedPdf, previewDownloadedPdf } from '@/utils/pdfHelper';
 import { formatReadable, formatYmd } from '@/utils/dateUtils';
 import { CalendarPickerModal } from '@/components/common/CalendarPickerModal';
 import {
@@ -25,7 +26,6 @@ import {
   DebitNoteDetailItem,
   fetchDebitNoteDetailListApi,
   deleteDebitNoteDetailApi,
-  fetchDebitNoteReceiptDataApi,
 } from '@/api/debitNoteDetail';
 import { AdjustDebitNoteModal } from './AdjustDebitNoteModal';
 import { DebitNoteHistoryModal } from './DebitNoteHistoryModal';
@@ -170,35 +170,19 @@ export const DebitNoteDetailScreen: React.FC<DebitNoteDetailScreenProps> = ({ on
     );
   };
 
-  // Handle Share / Print Summary
+  // Handle Generate / View PDF
   const handleGeneratePdf = async (it: DebitNoteDetailItem) => {
     setMenuTargetItem(null);
     try {
-      let receiptText = '';
-      try {
-        const receiptData = await fetchDebitNoteReceiptDataApi({
-          unique_bill: String(it.unique_bill),
-          bill_no: String(it.bill_no),
-          type: it.type === 'Direct' ? 'Direct' : 'Return Stock',
-        });
-        if (receiptData?.distributor_info?.name) {
-          receiptText = `Issued By: ${receiptData.distributor_info.name}\nGSTIN: ${receiptData.distributor_info.gstin || 'N/A'}\n\n`;
-        }
-      } catch {
-        // use fallback string
-      }
-
-      const billAmt = parseFloat(String(it.final_bill_amt || 0)).toFixed(2);
-      const pendingAmt = parseFloat(String(it.pending_amount || 0)).toFixed(2);
-      const adjustedAmt = parseFloat(String(it.final_adjust_amt || 0)).toFixed(2);
-      const text = `${receiptText}=== DEBIT NOTE (PURCHASE RETURN) ===\nDebit Note No: ${it.bill_no}\nVendor: ${it.party_name}\nType: ${it.type}\nDate: ${it.bill_date}\nTotal Amount: ₹${billAmt}\nAdjusted: ₹${adjustedAmt}\nPending Amount: ₹${pendingAmt}\nStatus: ${it.status}`;
-
-      await Share.share({
-        title: `Debit Note ${it.bill_no}`,
-        message: text,
-      });
-    } catch {
-      // User cancelled
+      const billId = String(it.unique_bill || it.bill_no || '');
+      const downloaded = await downloadAuthenticatedPdf(
+        '/master/generate_debit_note_pdf',
+        { unique_bill: billId },
+        `debit_note_${it.bill_no || billId}.pdf`
+      );
+      await previewDownloadedPdf(downloaded, `Debit Note ${it.bill_no}`);
+    } catch (err: any) {
+      Alert.alert('PDF Error', parseApiError(err) || 'Failed to generate Debit Note PDF.');
     }
   };
 

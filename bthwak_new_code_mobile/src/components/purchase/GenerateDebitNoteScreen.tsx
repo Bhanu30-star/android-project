@@ -92,6 +92,8 @@ export const GenerateDebitNoteScreen: React.FC<GenerateDebitNoteScreenProps> = (
   const [totalAmount, setTotalAmount] = useState(0);
   const [tcsApplicable, setTcsApplicable] = useState(false);
   const [tcsAmount, setTcsAmount] = useState(0);
+  const [tdsApplicable, setTdsApplicable] = useState(false);
+  const [tdsAmount, setTdsAmount] = useState(0);
   const [netAmount, setNetAmount] = useState(0);
 
   // Submitting ref guard
@@ -156,21 +158,31 @@ export const GenerateDebitNoteScreen: React.FC<GenerateDebitNoteScreenProps> = (
       setTotalAmount(0);
       setTcsApplicable(false);
       setTcsAmount(0);
+      setTdsApplicable(false);
+      setTdsAmount(0);
     }
   }, [isDirectDebitNote]);
 
-  // Recalculate Net Amount
+  // Auto-calculate 1% TCS when totalAmount changes or TCS is toggled
   useEffect(() => {
-    let net = totalAmount;
     if (tcsApplicable) {
-      const calculatedTcs = Number((totalAmount * 0.01).toFixed(2));
-      setTcsAmount(calculatedTcs);
-      net = net + calculatedTcs;
+      setTcsAmount(Number((totalAmount * 0.01).toFixed(2)));
     } else {
       setTcsAmount(0);
     }
-    setNetAmount(net);
   }, [totalAmount, tcsApplicable]);
+
+  // Recalculate Net Amount with TCS (+) and TDS (-), clamping TDS so Net Amount never goes negative
+  useEffect(() => {
+    const maxTds = Math.max(0, totalAmount + (tcsApplicable ? tcsAmount : 0));
+    if (tdsApplicable && tdsAmount > maxTds) {
+      setTdsAmount(Number(maxTds.toFixed(2)));
+      setNetAmount(0);
+      return;
+    }
+    const net = totalAmount + (tcsApplicable ? tcsAmount : 0) - (tdsApplicable ? tdsAmount : 0);
+    setNetAmount(Math.max(0, Number(net.toFixed(2))));
+  }, [totalAmount, tcsApplicable, tcsAmount, tdsApplicable, tdsAmount]);
 
   // Clear Cart
   const handleClearCart = async () => {
@@ -187,6 +199,8 @@ export const GenerateDebitNoteScreen: React.FC<GenerateDebitNoteScreenProps> = (
             setNetAmount(0);
             setTcsApplicable(false);
             setTcsAmount(0);
+            setTdsApplicable(false);
+            setTdsAmount(0);
             loadCart();
           } catch (err: any) {
             Alert.alert('Error', err.message || 'Failed to clear cart.');
@@ -246,10 +260,22 @@ export const GenerateDebitNoteScreen: React.FC<GenerateDebitNoteScreenProps> = (
       }
     }
 
+    const maxAllowedTds = Math.max(0, totalAmount + (tcsApplicable ? tcsAmount : 0));
+    if (tdsApplicable && tdsAmount > maxAllowedTds) {
+      Alert.alert('Invalid TDS', 'TDS amount cannot be greater than Total + TCS amount.');
+      return;
+    }
+    if (netAmount < 0) {
+      Alert.alert('Invalid Amount', 'Net amount cannot be negative.');
+      return;
+    }
+
     const common = {
       party_id: selectedParty.purchasePartyId,
       tcs_applicable: tcsApplicable ? 'Yes' : 'No',
       tcs_amount: tcsApplicable ? tcsAmount : 0,
+      tds_applicable: tdsApplicable ? 'Yes' : 'No',
+      tds_amount: tdsApplicable ? tdsAmount : 0,
       total_amt: totalAmount,
       total_net_amt: netAmount,
       remark: remark || '',
@@ -617,7 +643,47 @@ export const GenerateDebitNoteScreen: React.FC<GenerateDebitNoteScreenProps> = (
               keyboardType="numeric"
               editable={tcsApplicable}
               value={String(tcsAmount)}
-              onChangeText={(txt) => setTcsAmount(parseFloat(txt) || 0)}
+              onChangeText={(txt) => setTcsAmount(Math.max(0, parseFloat(txt) || 0))}
+              placeholder="0.0"
+              placeholderTextColor="#8E9CAE"
+            />
+          </View>
+
+          {/* TDS (-) */}
+          <View style={styles.summaryRow}>
+            <TouchableOpacity
+              style={styles.tcsCheckRow}
+              onPress={() => {
+                const next = !tdsApplicable;
+                setTdsApplicable(next);
+                setTdsAmount(0);
+              }}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.checkbox, tdsApplicable && styles.checkboxActive]}>
+                {tdsApplicable && <Feather name="check" size={14} color="#FFFFFF" />}
+              </View>
+              <Text style={styles.summaryLabel}>TDS (-)</Text>
+            </TouchableOpacity>
+            <TextInput
+              style={[styles.summaryInput, !tdsApplicable && styles.summaryInputDisabled]}
+              keyboardType="numeric"
+              editable={tdsApplicable}
+              value={String(tdsAmount)}
+              onChangeText={(txt) => {
+                const raw = parseFloat(txt) || 0;
+                if (raw < 0) {
+                  setTdsAmount(0);
+                  return;
+                }
+                const maxTds = Math.max(0, totalAmount + (tcsApplicable ? tcsAmount : 0));
+                if (raw > maxTds) {
+                  Alert.alert('Invalid TDS', 'TDS amount cannot exceed Total + TCS amount.');
+                  setTdsAmount(Number(maxTds.toFixed(2)));
+                  return;
+                }
+                setTdsAmount(raw);
+              }}
               placeholder="0.0"
               placeholderTextColor="#8E9CAE"
             />

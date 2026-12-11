@@ -11,6 +11,7 @@ import {
   StatusBar,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import {
@@ -49,6 +50,7 @@ export const InvoiceListScreen: React.FC = () => {
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [totalRecords, setTotalRecords] = useState(0);
 
   // Modals state
@@ -88,6 +90,27 @@ export const InvoiceListScreen: React.FC = () => {
   useEffect(() => {
     loadInvoices();
   }, [loadInvoices]);
+
+  const handleLoadMore = useCallback(async () => {
+    if (isLoadingMore || invoices.length >= totalRecords) return;
+    setIsLoadingMore(true);
+    try {
+      const nextPage = (filters.page || 1) + 1;
+      const { rows } = await fetchInvoiceListApi({ ...filters, page: nextPage });
+      if (rows.length > 0) {
+        setInvoices((prev) => {
+          const existingIds = new Set(prev.map((x) => x.transaction_id));
+          const uniqueNew = rows.filter((x) => !existingIds.has(x.transaction_id));
+          return [...prev, ...uniqueNew];
+        });
+        setFilters((prev) => ({ ...prev, page: nextPage }));
+      }
+    } catch {
+      // ignore transient error
+    } finally {
+      setIsLoadingMore(false);
+    }
+  }, [isLoadingMore, invoices.length, totalRecords, filters]);
 
   // Client-side quick search filtering
   const filteredInvoices = useMemo(() => {
@@ -256,11 +279,16 @@ export const InvoiceListScreen: React.FC = () => {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="dark-content" />
+    <SafeAreaView style={styles.safeArea} edges={['left', 'right']}>
+      <StatusBar barStyle="light-content" />
 
-      {/* Header Bar */}
-      <View style={styles.header}>
+      {/* Hero Gradient Header */}
+      <LinearGradient
+        colors={['#052565', '#0B3F9E', '#1458C8']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.heroHeader, { paddingTop: Math.max(insets.top, 14) }]}
+      >
         <View style={styles.headerTitleWrap}>
           <TouchableOpacity
             style={styles.headerBackBtn}
@@ -270,11 +298,15 @@ export const InvoiceListScreen: React.FC = () => {
             }}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Feather name="arrow-left" size={22} color="#0E204E" />
+            <Feather name="chevron-left" size={22} color="#0E204E" />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle} numberOfLines={1}>Invoices</Text>
-            <Text style={styles.headerSubtitle} numberOfLines={1}>{totalRecords} records found</Text>
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              {filters.type === 'get_challan_book_data' ? 'Challans' : 'Invoices & Bills'}
+            </Text>
+            <Text style={styles.headerSubtitle} numberOfLines={1}>
+              {totalRecords} {totalRecords === 1 ? 'record' : 'records'} found
+            </Text>
           </View>
         </View>
 
@@ -283,13 +315,21 @@ export const InvoiceListScreen: React.FC = () => {
             style={styles.filterBtn}
             onPress={() => setIsFiltersOpen(true)}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            activeOpacity={0.7}
+            activeOpacity={0.8}
           >
-            <Ionicons name="filter" size={20} color="#0047AB" />
+            <Ionicons name="filter" size={18} color="#FFFFFF" />
             {hasActiveFilters && <View style={styles.filterBadge} />}
           </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.addInvoicePill}
+            onPress={() => router.push('/generate-invoice' as any)}
+            activeOpacity={0.85}
+          >
+            <Feather name="plus" size={16} color="#FFFFFF" />
+            <Text style={styles.addInvoicePillText}>New</Text>
+          </TouchableOpacity>
         </View>
-      </View>
+      </LinearGradient>
 
       {/* Search & Date Filter Bar */}
       <View style={styles.searchSection}>
@@ -367,9 +407,26 @@ export const InvoiceListScreen: React.FC = () => {
           }
           ListFooterComponent={
             filteredInvoices.length > 0 ? (
-              <View style={styles.footerInfo}>
-                <Text style={styles.footerText}>No more records</Text>
-              </View>
+              invoices.length < totalRecords ? (
+                <TouchableOpacity
+                  style={styles.loadMoreBtn}
+                  onPress={handleLoadMore}
+                  disabled={isLoadingMore}
+                  activeOpacity={0.8}
+                >
+                  {isLoadingMore ? (
+                    <ActivityIndicator size="small" color="#0047AB" />
+                  ) : (
+                    <Text style={styles.loadMoreText}>
+                      Load More ({invoices.length} of {totalRecords})
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              ) : (
+                <View style={styles.footerInfo}>
+                  <Text style={styles.footerText}>All {totalRecords} records loaded</Text>
+                </View>
+              )
             ) : (
               <View />
             )
@@ -463,13 +520,21 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 14,
   },
+  heroHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+    marginBottom: 12,
+  },
   headerBackBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#DFE7F2',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -481,7 +546,7 @@ const styles = StyleSheet.create({
   },
   headerSubtitle: {
     fontSize: 11,
-    color: '#5A6B87',
+    color: 'rgba(255,255,255,0.8)',
     fontWeight: '600',
     marginTop: 1,
   },
@@ -489,6 +554,34 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  addInvoicePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FF6E00',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  addInvoicePillText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  loadMoreBtn: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#0047AB',
+    marginTop: 6,
+  },
+  loadMoreText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0047AB',
   },
   datePickerPill: {
     flexDirection: 'row',
@@ -508,17 +601,15 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 18,
-    fontWeight: '800',
-    color: '#0E204E',
-    letterSpacing: -0.3,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
   },
   filterBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#DFE7F2',
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255,255,255,0.18)',
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',

@@ -34,7 +34,13 @@ export const BeatManagementScreen: React.FC<BeatManagementScreenProps> = ({ onBa
 
   // Search & List State
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [beats, setBeats] = useState<BeatItem[]>([]);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 350);
+    return () => clearTimeout(t);
+  }, [search]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -54,7 +60,7 @@ export const BeatManagementScreen: React.FC<BeatManagementScreenProps> = ({ onBa
       if (isRefresh) setIsRefreshing(true);
       else setIsLoading(true);
 
-      const res = await fetchBeatListApi({ search: search.trim(), limit: 200 });
+      const res = await fetchBeatListApi({ search: debouncedSearch, limit: 200 });
       setBeats(res.beats || []);
     } catch (err: any) {
       console.warn('Failed to load beats', err);
@@ -62,7 +68,7 @@ export const BeatManagementScreen: React.FC<BeatManagementScreenProps> = ({ onBa
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [search]);
+  }, [debouncedSearch]);
 
   useEffect(() => {
     loadBeats();

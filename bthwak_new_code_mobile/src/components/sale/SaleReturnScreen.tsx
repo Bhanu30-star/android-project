@@ -81,6 +81,8 @@ export const SaleReturnScreen: React.FC<SaleReturnScreenProps> = ({ onBack }) =>
   const [directTotalAmount, setDirectTotalAmount] = useState('0');
   const [tcsApplicable, setTcsApplicable] = useState(false);
   const [tcsAmount, setTcsAmount] = useState('0');
+  const [tdsApplicable, setTdsApplicable] = useState(false);
+  const [tdsAmount, setTdsAmount] = useState('0');
 
   // Submitting
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -145,9 +147,10 @@ export const SaleReturnScreen: React.FC<SaleReturnScreenProps> = ({ onBack }) =>
 
   const netAmount = useMemo(() => {
     const tcs = tcsApplicable ? parseFloat(tcsAmount) || 0 : 0;
+    const tds = tdsApplicable ? parseFloat(tdsAmount) || 0 : 0;
     const base = isDirect ? calculatedTotal : (cartData.final_amount ?? calculatedTotal);
-    return Number((base + tcs).toFixed(2));
-  }, [isDirect, calculatedTotal, cartData.final_amount, tcsApplicable, tcsAmount]);
+    return Math.max(0, Number((base + tcs - tds).toFixed(2)));
+  }, [isDirect, calculatedTotal, cartData.final_amount, tcsApplicable, tcsAmount, tdsApplicable, tdsAmount]);
 
   // Delete single cart item
   const handleDeleteCartItem = async (cartId: number) => {
@@ -213,6 +216,19 @@ export const SaleReturnScreen: React.FC<SaleReturnScreenProps> = ({ onBack }) =>
       return;
     }
 
+    const tcsVal = tcsApplicable ? parseFloat(tcsAmount) || 0 : 0;
+    const tdsVal = tdsApplicable ? parseFloat(tdsAmount) || 0 : 0;
+    const baseVal = isDirect ? calculatedTotal : (cartData.final_amount ?? calculatedTotal);
+    const maxTds = Math.max(0, baseVal + tcsVal);
+    if (tdsApplicable && tdsVal > maxTds) {
+      Alert.alert('Invalid TDS', 'TDS amount cannot be greater than Total + TCS amount.');
+      return;
+    }
+    if (netAmount < 0) {
+      Alert.alert('Invalid Amount', 'Net amount cannot be negative.');
+      return;
+    }
+
     try {
       setIsSubmitting(true);
       if (isDirect) {
@@ -227,6 +243,7 @@ export const SaleReturnScreen: React.FC<SaleReturnScreenProps> = ({ onBack }) =>
           totalAmount: calculatedTotal,
           netAmount: netAmount,
           tcsAmount: tcsApplicable ? parseFloat(tcsAmount) || 0 : 0,
+          tdsAmount: tdsApplicable ? parseFloat(tdsAmount) || 0 : 0,
           remark: remark.trim(),
         };
         const res = await submitDirectCreditNoteApi(payload);
@@ -244,6 +261,7 @@ export const SaleReturnScreen: React.FC<SaleReturnScreenProps> = ({ onBack }) =>
           billType: cartData.bill_type_notification || cartData.bill_type || 'Inclusive',
           netAmount: netAmount,
           tcsAmount: tcsApplicable ? parseFloat(tcsAmount) || 0 : 0,
+          tdsAmount: tdsApplicable ? parseFloat(tdsAmount) || 0 : 0,
           remark: remark.trim(),
         };
         const res = await submitReturnStockCreditNoteApi(payload);
@@ -567,6 +585,48 @@ export const SaleReturnScreen: React.FC<SaleReturnScreenProps> = ({ onBack }) =>
                 editable={tcsApplicable}
                 value={tcsAmount}
                 onChangeText={setTcsAmount}
+                placeholder="0"
+                placeholderTextColor="#94A3B8"
+              />
+            </View>
+
+            <View style={styles.summaryRow}>
+              <TouchableOpacity
+                style={styles.tcsCheckboxRow}
+                onPress={() => {
+                  const next = !tdsApplicable;
+                  setTdsApplicable(next);
+                  setTdsAmount('0');
+                }}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.checkboxSmall, tdsApplicable && styles.checkboxSmallActive]}>
+                  {tdsApplicable && <Feather name="check" size={12} color="#FFFFFF" />}
+                </View>
+                <Text style={styles.summaryLabel}>TDS (-)</Text>
+              </TouchableOpacity>
+
+              <TextInput
+                style={[styles.tcsInputBox, !tdsApplicable && styles.tcsInputDisabled]}
+                keyboardType="numeric"
+                editable={tdsApplicable}
+                value={tdsAmount}
+                onChangeText={(txt) => {
+                  const raw = parseFloat(txt) || 0;
+                  if (raw < 0) {
+                    setTdsAmount('0');
+                    return;
+                  }
+                  const tcs = tcsApplicable ? parseFloat(tcsAmount) || 0 : 0;
+                  const base = isDirect ? calculatedTotal : (cartData.final_amount ?? calculatedTotal);
+                  const maxTds = Math.max(0, base + tcs);
+                  if (raw > maxTds) {
+                    Alert.alert('Invalid TDS', 'TDS amount cannot exceed Total + TCS amount.');
+                    setTdsAmount(String(Number(maxTds.toFixed(2))));
+                    return;
+                  }
+                  setTdsAmount(txt);
+                }}
                 placeholder="0"
                 placeholderTextColor="#94A3B8"
               />

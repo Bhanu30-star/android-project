@@ -12,11 +12,14 @@ import {
   Alert,
   RefreshControl,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/hooks/useAuth';
-import { formatYmd } from '@/utils/dateUtils';
+import { formatYmd, formatReadable } from '@/utils/dateUtils';
+import { CalendarPickerModal } from '@/components/common/CalendarPickerModal';
+import { Shadows } from '@/theme';
 import {
   getEinvoiceBillsApi,
   generateEinvoiceApi,
@@ -39,6 +42,7 @@ type HistorySubTab = 'pending' | 'complete' | 'error' | 'cancelled' | 'hold';
 
 export const EinvoiceScreen: React.FC = () => {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const [mainTab, setMainTab] = useState<MainTab>('bills');
   const [billTab, setBillTab] = useState<BillSubTab>('pending');
@@ -46,8 +50,19 @@ export const EinvoiceScreen: React.FC = () => {
 
   const todayStr = formatYmd(new Date());
   const [selectedDate, setSelectedDate] = useState(todayStr);
+  const [datePickerVisible, setDatePickerVisible] = useState(false);
   const [retailerSearch, setRetailerSearch] = useState('');
   const [billNoSearch, setBillNoSearch] = useState('');
+  const [debouncedRetailer, setDebouncedRetailer] = useState('');
+  const [debouncedBillNo, setDebouncedBillNo] = useState('');
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedRetailer(retailerSearch.trim());
+      setDebouncedBillNo(billNoSearch.trim());
+    }, 350);
+    return () => clearTimeout(t);
+  }, [retailerSearch, billNoSearch]);
 
   // Data
   const [bills, setBills] = useState<EinvoiceBillRow[]>([]);
@@ -77,16 +92,16 @@ export const EinvoiceScreen: React.FC = () => {
           const res = await getEinvoiceBillsApi({
             date: selectedDate,
             status: billTab,
-            retailer: retailerSearch,
-            bill_no: billNoSearch,
+            retailer: debouncedRetailer,
+            bill_no: debouncedBillNo,
           });
           setBills(res?.data_set || []);
           setCounts(res?.counts || { pending: 0, in_process: 0, hold: 0 });
         } else if (mainTab === 'history') {
           const res = await getEinvoiceHistoryApi({
             tab: historyTab,
-            buyer_detail: retailerSearch,
-            document_no: billNoSearch,
+            buyer_detail: debouncedRetailer,
+            document_no: debouncedBillNo,
             month: selectedDate.slice(0, 7),
           });
           setHistoryRows(res?.data_set || res?.finalRows || []);
@@ -108,7 +123,7 @@ export const EinvoiceScreen: React.FC = () => {
         setRefreshing(false);
       }
     },
-    [mainTab, billTab, historyTab, selectedDate, retailerSearch, billNoSearch],
+    [mainTab, billTab, historyTab, selectedDate, debouncedRetailer, debouncedBillNo],
   );
 
   useEffect(() => {
@@ -338,25 +353,36 @@ export const EinvoiceScreen: React.FC = () => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      {/* HEADER */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Feather name="arrow-left" size={20} color="#0E204E" />
+    <SafeAreaView style={styles.container} edges={['left', 'right', 'bottom']}>
+      {/* HERO GRADIENT HEADER */}
+      <LinearGradient
+        colors={['#052565', '#0B3F9E', '#1458C8']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.header, { paddingTop: Math.max(insets.top, 14) }]}
+      >
+        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} activeOpacity={0.8}>
+          <Feather name="chevron-left" size={22} color="#0E204E" />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={styles.headerTitle}>E-Invoice</Text>
           <Text style={styles.headerSub}>IRN Generation, GST Portal Upload & History</Text>
         </View>
-        {selectedIds.length > 0 && mainTab === 'bills' && (
-          <TouchableOpacity
-            style={styles.bulkBtn}
-            onPress={() => handleGenerate(selectedIds)}
-          >
-            <Text style={styles.bulkBtnText}>Generate ({selectedIds.length})</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <TouchableOpacity onPress={() => loadData(true)} style={styles.refreshBtn} activeOpacity={0.8}>
+            <Feather name="refresh-cw" size={16} color="#FFFFFF" />
           </TouchableOpacity>
-        )}
-      </View>
+          {selectedIds.length > 0 && mainTab === 'bills' && (
+            <TouchableOpacity
+              style={styles.bulkBtn}
+              onPress={() => handleGenerate(selectedIds)}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.bulkBtnText}>Generate ({selectedIds.length})</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      </LinearGradient>
 
       {/* MAIN TABS */}
       <View style={styles.tabRow}>
@@ -376,21 +402,27 @@ export const EinvoiceScreen: React.FC = () => {
       {/* FILTERS */}
       {(mainTab === 'bills' || mainTab === 'history') && (
         <View style={styles.searchRow}>
-          <TextInput
-            style={styles.searchInput}
-            placeholder="YYYY-MM-DD"
-            value={selectedDate}
-            onChangeText={setSelectedDate}
-          />
+          <TouchableOpacity
+            style={styles.datePickerBtn}
+            onPress={() => setDatePickerVisible(true)}
+            activeOpacity={0.8}
+          >
+            <Feather name="calendar" size={14} color="#0047AB" />
+            <Text style={styles.datePickerText} numberOfLines={1}>
+              {formatReadable(selectedDate)}
+            </Text>
+          </TouchableOpacity>
           <TextInput
             style={styles.searchInput}
             placeholder="Retailer..."
+            placeholderTextColor="#94A3B8"
             value={retailerSearch}
             onChangeText={setRetailerSearch}
           />
           <TextInput
             style={styles.searchInput}
             placeholder="Bill No..."
+            placeholderTextColor="#94A3B8"
             value={billNoSearch}
             onChangeText={setBillNoSearch}
           />
@@ -399,6 +431,7 @@ export const EinvoiceScreen: React.FC = () => {
 
       {/* SUB-TABS */}
       {mainTab === 'bills' && (
+        <>
         <View style={styles.subTabRow}>
           {([
             { k: 'pending', l: `Pending (${counts.pending})` },
@@ -416,6 +449,29 @@ export const EinvoiceScreen: React.FC = () => {
             </TouchableOpacity>
           ))}
         </View>
+        {billTab === 'pending' && bills.length > 0 && (
+          <View style={styles.selectAllRow}>
+            <TouchableOpacity
+              style={styles.selectAllBtn}
+              onPress={() => {
+                if (selectedIds.length === bills.length) setSelectedIds([]);
+                else setSelectedIds(bills.map((b) => b.transaction_id));
+              }}
+              activeOpacity={0.8}
+            >
+              <View style={[styles.checkbox, selectedIds.length === bills.length && bills.length > 0 && styles.checkboxActive]}>
+                {selectedIds.length === bills.length && bills.length > 0 && <Feather name="check" size={12} color="#FFF" />}
+              </View>
+              <Text style={styles.selectAllText}>
+                {selectedIds.length === bills.length ? 'Deselect All' : 'Select All (' + bills.length + ')'}
+              </Text>
+            </TouchableOpacity>
+            {selectedIds.length > 0 && (
+              <Text style={styles.selectedCountText}>{selectedIds.length} selected</Text>
+            )}
+          </View>
+        )}
+        </>
       )}
 
       {mainTab === 'history' && (
@@ -536,6 +592,13 @@ export const EinvoiceScreen: React.FC = () => {
           </View>
         </View>
       </Modal>
+      <CalendarPickerModal
+        visible={datePickerVisible}
+        onClose={() => setDatePickerVisible(false)}
+        selectedDate={selectedDate}
+        onSelectDate={(ymd) => setSelectedDate(ymd)}
+        title="Select E-Invoice Date"
+      />
     </SafeAreaView>
   );
 };
@@ -545,22 +608,59 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 14,
-    backgroundColor: '#FFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
-    gap: 10,
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+    gap: 12,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
-  backBtn: { padding: 6, borderRadius: 10, backgroundColor: '#F1F5F9' },
-  headerTitle: { fontSize: 17, fontWeight: '700', color: '#0E204E' },
-  headerSub: { fontSize: 11, color: '#64748B' },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  refreshBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerTitle: { fontSize: 18, fontWeight: '700', color: '#FFFFFF' },
+  headerSub: { fontSize: 11, color: 'rgba(255,255,255,0.8)', marginTop: 1 },
   bulkBtn: {
-    backgroundColor: '#211C6A',
+    backgroundColor: '#FF6E00',
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 10,
+    borderRadius: 999,
   },
   bulkBtnText: { color: '#FFF', fontSize: 12, fontWeight: '700' },
+  datePickerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  datePickerText: { fontSize: 11, fontWeight: '700', color: '#0047AB' },
+  selectAllRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingBottom: 4,
+  },
+  selectAllBtn: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  selectAllText: { fontSize: 12, fontWeight: '600', color: '#0E204E' },
+  selectedCountText: { fontSize: 12, fontWeight: '700', color: '#0047AB' },
   tabRow: {
     flexDirection: 'row',
     backgroundColor: '#FFF',
@@ -606,10 +706,11 @@ const styles = StyleSheet.create({
   list: { padding: 12, gap: 10 },
   card: {
     backgroundColor: '#FFF',
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 14,
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    ...Shadows.card,
   },
   cardRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   checkbox: {
